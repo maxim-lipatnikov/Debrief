@@ -191,7 +191,8 @@ struct Processor: Sendable {
         let spec = try ModelSpec(parsing: enhancement.model)
         let name = enhancement.effort.map { "\(spec) (\($0))" } ?? spec.description
         let enhancer = Enhancer(
-            llm: try LLM.backend(for: spec, effort: enhancement.effort), modelName: name, glossary: glossary)
+            llm: try LLM.backend(for: spec, effort: enhancement.effort), modelName: name, glossary: glossary,
+            style: Prompts.load("enhance"))
         let result = try await enhancer.enhance(transcript)
         if result.keptOriginal > 0 {
             Log.info("enhance: kept the original for \(result.keptOriginal) line(s)")

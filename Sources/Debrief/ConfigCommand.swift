@@ -6,7 +6,7 @@ struct ConfigCommand: ParsableCommand {
         commandName: "config",
         abstract: "Show or change settings.",
         discussion: keyHelp,
-        subcommands: [Show.self, Get.self, Set.self, Unset.self],
+        subcommands: [Show.self, Get.self, Set.self, Unset.self, Prompt.self],
         defaultSubcommand: Show.self
     )
 
@@ -102,6 +102,58 @@ struct ConfigCommand: ParsableCommand {
             let s = Config.setting(key)
             print("\(key) reset to default: \(s?.defaultValue ?? s?.unsetMeaning ?? "")")
         }
+    }
+
+    struct Prompt: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Edit the instructions for an LLM step.",
+            discussion: """
+                Opens your copy in $EDITOR (or the default text editor), creating it from the \
+                default first. Without a copy, the built-in default is used.
+                Prompts: \(Prompts.names.joined(separator: ", ")).
+                """)
+
+        @Argument(help: "Prompt name, e.g. enhance.")
+        var name: String
+
+        @Flag(help: "Replace your copy with the current default.")
+        var reset = false
+
+        @Flag(help: "Print the prompt in use instead of opening it.")
+        var print = false
+
+        func run() throws {
+            guard let fallback = Prompts.defaultText(name) else {
+                throw ValidationError("unknown prompt \"\(name)\"; prompts: \(Prompts.names.joined(separator: ", "))")
+            }
+            let url = Prompts.url(name)
+            if print {
+                Swift.print(Prompts.load(name))
+                return
+            }
+            let exists = FileManager.default.fileExists(atPath: url.path)
+            if reset || !exists {
+                try FileManager.default.createDirectory(at: Prompts.dir, withIntermediateDirectories: true)
+                try Data((fallback + "\n").utf8).write(to: url, options: .atomic)
+                Swift.print(reset ? "reset to default: \(url.path)" : "created from default: \(url.path)")
+                if reset { return }
+            }
+            try ConfigCommand.openInEditor(url)
+        }
+    }
+
+    /// $EDITOR in this terminal when set, otherwise the default text editor.
+    static func openInEditor(_ url: URL) throws {
+        let env = ProcessInfo.processInfo.environment
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        if let editor = env["VISUAL"] ?? env["EDITOR"], !editor.isEmpty {
+            process.arguments = ["-c", "\(editor) \"$1\"", "sh", url.path]
+        } else {
+            process.arguments = ["-c", "open -t \"$1\"", "sh", url.path]
+        }
+        try process.run()
+        process.waitUntilExit()
     }
 
     static func display(_ value: Any) -> String {

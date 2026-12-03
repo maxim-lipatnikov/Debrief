@@ -57,22 +57,20 @@ import Testing
     }
 }
 
-/// Answers correction prompts by upper-casing each line, and naming prompts
-/// with a fixed JSON object.
+/// Answers by upper-casing each line, then a fixed speakers line.
 struct FakeLLM: LLMBackend {
-    var names = #"{"s1": "Anna", "s2": null}"#
+    var names = #"SPEAKERS: {"s1": "Anna", "s2": null}"#
     var mangle: @Sendable (Int, String) -> String? = { _, text in text.uppercased() }
 
     func complete(system: String, prompt: String) async throws -> String {
-        if system.contains("identify the speakers") { return "Sure:\n" + names }
-        let toEdit = prompt.components(separatedBy: "Lines to edit:\n").last!
-        return toEdit.split(separator: "\n").compactMap { line -> String? in
+        let lines = prompt.split(separator: "\n").compactMap { line -> String? in
             let close = line.firstIndex(of: "]")!
             let id = Int(line[line.index(after: line.startIndex)..<close])!
             let text = line[line.index(after: close)...].split(separator: ":", maxSplits: 1)[1]
                 .trimmingCharacters(in: .whitespaces)
             return mangle(id, text).map { "[\(id)] \($0)" }
-        }.joined(separator: "\n")
+        }
+        return (lines + [names]).joined(separator: "\n")
     }
 }
 
@@ -88,7 +86,7 @@ struct FakeLLM: LLMBackend {
 
     @Test func correctsLinesAndNamesSpeakers() async throws {
         let input = transcript(["hi all", "good morning, everyone", "lets start with jira"])
-        let result = try await Enhancer(llm: FakeLLM(), modelName: "fake", glossary: nil, maxChunkChars: 40)
+        let result = try await Enhancer(llm: FakeLLM(), modelName: "fake", glossary: nil)
             .enhance(input)
         #expect(result.transcript.utterances.map(\.text) == ["HI ALL", "GOOD MORNING, EVERYONE", "LETS START WITH JIRA"])
         #expect(result.transcript.utterances.map(\.start_ms) == input.utterances.map(\.start_ms))
@@ -112,18 +110,19 @@ struct FakeLLM: LLMBackend {
         #expect(result.keptOriginal == 2)
     }
 
-    @Test func chunksRespectSizeAndOrder() {
-        let input = transcript(Array(repeating: String(repeating: "a", count: 100), count: 10))
-        let chunks = Enhancer.chunks(input.utterances, speakers: input.speakers, maxChars: 300)
-        #expect(chunks.flatMap { $0 } == Array(0..<10))
-        #expect(chunks.allSatisfy { $0.count <= 3 })
+    @Test func systemPromptWrapsStyleAndGlossary() {
+        let prompt = Enhancer.systemPrompt(me: "Alex", style: "  Be brief.\n", glossary: "Jira is a tracker.")
+        #expect(prompt.contains("Speaker \"me\" is Alex"))
+        #expect(prompt.contains("## How to edit\n\nBe brief.\n\n## Glossary and context\n\nJira is a tracker."))
+        #expect(!Enhancer.systemPrompt(me: "Alex", style: "x", glossary: nil).contains("Glossary and context"))
     }
 
     @Test func parsingIgnoresChatter() {
         let reply = "Here you go:\n[3] one\n  [4]   two  \nnot a line\n[x] bad\n[3] duplicate"
         #expect(Enhancer.parseCorrections(reply) == [3: "one", 4: "two"])
-        #expect(Enhancer.parseNames(#"```json {"s1":"Sam","s9":"X","s2":""} ```"#, ids: ["s1", "s2"]) == ["s1": "Sam"])
-        #expect(Enhancer.parseNames("no idea", ids: ["s1"]).isEmpty)
+        let named = "[0] {not json}\nSPEAKERS: ```json {\"s1\":\"Sam\",\"s9\":\"X\",\"s2\":\"\"} ```"
+        #expect(Enhancer.parseNames(named, ids: ["s1", "s2"]) == ["s1": "Sam"])
+        #expect(Enhancer.parseNames(#"{"s1": "Sam"}"#, ids: ["s1"]).isEmpty)
     }
 
     @Test func acceptance() {
@@ -154,6 +153,12 @@ struct FakeLLM: LLMBackend {
         let llm = FakeLLM(mangle: { _, text in text.count < 5 ? "" : text })
         let result = try await Enhancer(llm: llm, modelName: "fake", glossary: nil).enhance(input)
         #expect(result.transcript.utterances.map(\.text) == ["good morning, everyone"])
+    }
+
+    @Test func promptsFallBackToDefault() {
+        #expect(Prompts.defaultText("enhance") == Prompts.enhanceDefault)
+        #expect(Prompts.defaultText("nope") == nil)
+        #expect(Prompts.load("nope-\(UUID().uuidString)").isEmpty)
     }
 
     @Test func enhancedFileName() {

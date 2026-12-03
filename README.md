@@ -113,6 +113,15 @@ that the model reads as context. Write it the way you would brief a new colleagu
 - "get hub" -> GitHub
 ```
 
+How the model edits (what to clean up, how to write numbers and names) is a short
+prompt you can change. It starts as the built-in default:
+
+```bash
+debrief config prompt enhance            # open your copy in $EDITOR (created from the default)
+debrief config prompt enhance --print    # show the prompt in use
+debrief config prompt enhance --reset    # back to the default
+```
+
 The enhanced copy is saved as `<transcript> (enhanced).md` next to the transcript, or
 in `enhance.dir`. Paragraphs the model shortened by half, dropped or padded keep their
 original text. `claude-cli:opus` edits noticeably better than `sonnet`, at a higher
