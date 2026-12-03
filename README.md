@@ -51,7 +51,7 @@ the **Microphone** and **System Audio Recording**.
 
 ## Usage
 
-Click the menu bar icon → **Start recording**. When you are done → **Stop recording**.
+Click the menu bar icon → **Start Recording**. When you are done → **Stop Recording**.
 The audio of each session is saved to `~/Recordings/<yyyy.MM.dd-HHmm>/`:
 
 ```

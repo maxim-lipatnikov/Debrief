@@ -358,7 +358,7 @@ struct Processor: Sendable {
         switch glossary {
         case .none: return nil
         case .missing(let url): throw ProcessError.missingGlossary(url)
-        case .file(let url): return try String(contentsOf: url, encoding: .utf8)
+        case .file(let url): return Glossary.text(try String(contentsOf: url, encoding: .utf8))
         }
     }
 

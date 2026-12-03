@@ -4,7 +4,7 @@ import AppKit
 /// a glance and provides the only persistent control surface for the daemon
 /// (since we run as `.accessory` — no dock icon, no main window).
 @MainActor
-final class MenuBarController {
+final class MenuBarController: NSObject, NSMenuDelegate {
     /// What the menu communicates about capture. Recovering and degraded are
     /// distinct from healthy recording so a user glancing mid-meeting can see
     /// that something happened; elapsed time stays visible in every recording
@@ -22,13 +22,14 @@ final class MenuBarController {
     private let processingLabel: NSMenuItem
     private let launchAtLoginItem: NSMenuItem
     private let toggleItem: NSMenuItem
+    private let settings = SettingsMenu()
 
     var onToggle: (() -> Void)?
     var onOpenFolder: (() -> Void)?
     var onToggleLaunchAtLogin: (() -> Void)?
     var onQuit: (() -> Void)?
 
-    init() {
+    override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         let menu = NSMenu()
@@ -51,23 +52,30 @@ final class MenuBarController {
         menu.addItem(.separator())
 
         toggleItem = NSMenuItem(
-            title: "Start recording",
+            title: "Start Recording",
             action: #selector(toggleClicked),
             keyEquivalent: "r"
         )
         menu.addItem(toggleItem)
 
         let openFolder = NSMenuItem(
-            title: "Open recordings folder",
+            title: "Open Recordings Folder",
             action: #selector(openFolderClicked),
             keyEquivalent: "o"
         )
         menu.addItem(openFolder)
+        menu.addItem(settings.openTranscripts)
 
+        for group in settings.stepGroups {
+            menu.addItem(.separator())
+            group.forEach(menu.addItem)
+        }
+        menu.addItem(.separator())
+        settings.generalItems.forEach(menu.addItem)
         menu.addItem(.separator())
 
         launchAtLoginItem = NSMenuItem(
-            title: "Launch at login",
+            title: "Launch at Login",
             action: #selector(launchAtLoginClicked),
             keyEquivalent: ""
         )
@@ -80,10 +88,12 @@ final class MenuBarController {
         )
         menu.addItem(quit)
 
+        super.init()
         for item in [toggleItem, openFolder, launchAtLoginItem, quit] {
             item.target = self
         }
 
+        menu.delegate = self
         statusItem.menu = menu
 
         if let button = statusItem.button {
@@ -105,19 +115,19 @@ final class MenuBarController {
         switch display {
         case .idle:
             stateLabel.title = "idle"
-            toggleItem.title = "Start recording"
+            toggleItem.title = "Start Recording"
             statusItem.button?.contentTintColor = nil
         case .recording(let elapsed):
             stateLabel.title = "● recording · \(elapsed)"
-            toggleItem.title = "Stop recording"
+            toggleItem.title = "Stop Recording"
             statusItem.button?.contentTintColor = .systemRed
         case .recovering(let track, let elapsed):
             stateLabel.title = "◐ recovering \(track) · \(elapsed)"
-            toggleItem.title = "Stop recording"
+            toggleItem.title = "Stop Recording"
             statusItem.button?.contentTintColor = .systemOrange
         case .degraded(let track, let elapsed):
             stateLabel.title = "⚠ \(track) capture lost · \(elapsed)"
-            toggleItem.title = "Stop recording"
+            toggleItem.title = "Stop Recording"
             statusItem.button?.contentTintColor = .systemOrange
         }
         let warn = signalWarning && display != .idle
@@ -162,6 +172,10 @@ final class MenuBarController {
         // Menu bar status icons are nominally 18pt tall.
         image.size = NSSize(width: 18, height: 18)
         return image
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        settings.refresh()
     }
 
     @objc private func toggleClicked() { onToggle?() }

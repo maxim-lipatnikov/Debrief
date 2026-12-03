@@ -221,6 +221,14 @@ struct FakeLLM: LLMBackend {
         #expect(text.hasSuffix("---\n\n### Decisions\n- Ship on Friday.\n"))
     }
 
+    @Test func glossaryTemplateExamplesNeverReachTheModel() {
+        #expect(Glossary.text(Glossary.template) == nil)
+        let mine = Glossary.template + "## People\n- Kim: designer\n"
+        let text = Glossary.text(mine) ?? ""
+        #expect(text.contains("- Kim: designer") && !text.contains("Sam Lee") && !text.contains("<!--"))
+        #expect(Glossary.text("- Atlas: reporting tool") == "- Atlas: reporting tool")
+    }
+
     @Test func recapAsksForFieldsAndStripsThem() {
         #expect(Recapper.systemPrompt(instructions: "x", glossary: nil, fields: ["title"]).contains("FIELDS:"))
         #expect(!Recapper.systemPrompt(instructions: "x", glossary: nil).contains("FIELDS:"))
