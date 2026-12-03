@@ -9,7 +9,7 @@ func notifyUser(title: String, body: String) {
     }
     let script = "display notification \(quoted(body)) with title \(quoted(title))"
     let task = Process()
-    task.launchPath = "/usr/bin/osascript"
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
     task.arguments = ["-e", script]
     try? task.run()
 }

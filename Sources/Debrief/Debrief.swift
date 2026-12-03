@@ -7,7 +7,7 @@ struct Debrief: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "debrief",
         abstract: "Menu bar meeting recorder. Records the microphone and system audio as two tracks.",
-        subcommands: [Run.self, Doctor.self],
+        subcommands: [Run.self, ListCommand.self, ProcessCommand.self, PendingCommand.self, Doctor.self],
         defaultSubcommand: Run.self
     )
 }
@@ -80,6 +80,7 @@ struct Doctor: ParsableCommand {
 final class AppController {
     private let root: URL
     private let menuBar = MenuBarController()
+    private let processing = ProcessingQueue()
     private var session: RecordingSession?
     private var captureStatus = RecordingSession.CaptureStatus.allHealthy
     private var ticker: Timer?
@@ -92,6 +93,13 @@ final class AppController {
         menuBar.onQuit = { [weak self] in self?.shutdown() }
         menuBar.update(.idle)
         menuBar.updateLaunchAtLogin(LaunchAtLogin.state)
+
+        Task { [processing, root] in
+            await processing.setStatusHandler { status in
+                Task { @MainActor [weak self] in self?.showProcessing(status) }
+            }
+            await processing.resumePending(root: root)
+        }
     }
 
     /// Stop any live session cleanly (finalizing files) and exit.
@@ -156,7 +164,7 @@ final class AppController {
 
         switch result.status {
         case .complete:
-            notifyUser(title: "Debrief: recording saved", body: session.dir.lastPathComponent)
+            break
         case .recovered:
             notifyUser(
                 title: "Debrief: recording recovered",
@@ -167,6 +175,20 @@ final class AppController {
                 title: "Debrief: recording incomplete",
                 body: "Part of the session was not captured; see meta.json."
             )
+        }
+        let dir = session.dir
+        Task { [processing] in await processing.enqueue(dir) }
+    }
+
+    private func showProcessing(_ status: ProcessingQueue.Status) {
+        switch status {
+        case .idle:
+            menuBar.updateProcessing(nil)
+        case .processing(let id, let queued):
+            menuBar.updateProcessing(
+                queued > 0 ? "transcribing \(id) · \(queued) queued" : "transcribing \(id)")
+        case .failed(let id):
+            menuBar.updateProcessing("transcription failed · \(id)")
         }
     }
 

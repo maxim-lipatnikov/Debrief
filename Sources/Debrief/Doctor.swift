@@ -19,6 +19,7 @@ enum DoctorReport {
             checkMicrophone(),
             checkSystemAudio(),
             checkRecordingsRoot(recordingsRoot),
+            checkSpeechModels(),
         ]
     }
 
@@ -72,6 +73,21 @@ enum DoctorReport {
             )
         }
         return Check(name: "recordings folder", status: .ok, remediation: nil)
+    }
+
+    /// Never discover a missing model after an important meeting.
+    static func checkSpeechModels() -> Check {
+        guard Config.transcription().enabled else {
+            return Check(name: "transcription", status: .warn("disabled in config"), remediation: nil)
+        }
+        if SpeechEngine.modelsDownloaded {
+            return Check(name: "transcription", status: .ok, remediation: nil)
+        }
+        return Check(
+            name: "transcription",
+            status: .warn("speech models not downloaded yet (~600 MB)"),
+            remediation: "they download on first transcription; run `debrief process` once while online"
+        )
     }
 
     static func print(_ checks: [Check]) {

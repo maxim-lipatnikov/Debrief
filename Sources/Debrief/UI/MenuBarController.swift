@@ -19,6 +19,7 @@ final class MenuBarController {
     private let statusItem: NSStatusItem
     private let stateLabel: NSMenuItem
     private let warningLabel: NSMenuItem
+    private let processingLabel: NSMenuItem
     private let launchAtLoginItem: NSMenuItem
     private let toggleItem: NSMenuItem
 
@@ -41,6 +42,11 @@ final class MenuBarController {
         warningLabel.isEnabled = false
         warningLabel.isHidden = true
         menu.addItem(warningLabel)
+
+        processingLabel = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        processingLabel.isEnabled = false
+        processingLabel.isHidden = true
+        menu.addItem(processingLabel)
 
         menu.addItem(.separator())
 
@@ -117,6 +123,14 @@ final class MenuBarController {
         let warn = signalWarning && display != .idle
         warningLabel.title = warn ? "△ system audio silent" : ""
         warningLabel.isHidden = !warn
+    }
+
+    /// Show transcription progress or failure as a second status line; nil
+    /// hides it. Independent of recording: a new recording can run while the
+    /// previous one is transcribed.
+    func updateProcessing(_ text: String?) {
+        processingLabel.title = text ?? ""
+        processingLabel.isHidden = text == nil
     }
 
     /// Show the launch-at-login state as a checkmark; hidden when not
