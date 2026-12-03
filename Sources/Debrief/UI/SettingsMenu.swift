@@ -68,7 +68,7 @@ final class SettingsMenu: NSObject {
         ]
         super.init()
         recent.submenu = NSMenu()
-        echo.toolTip = "Turn on for calls on laptop speakers: removes the other side from your microphone track."
+        echo.toolTip = "Turn on for calls on laptop speakers: removes the other side from your microphone track. Applies from the next recording."
         speakerName.toolTip = "How your own lines (the microphone track) are labeled in transcripts."
         separation.toolTip = "How readily different voices are told apart."
         var actions: [(NSMenuItem, Selector)] = [
@@ -230,7 +230,7 @@ final class SettingsMenu: NSObject {
                 A number between 0 and 1; the default is 0.6.
                 Raise it (e.g. 0.7) if one person is split into several speakers.
                 Lower it (e.g. 0.5) if different people are merged into one.
-                Applies to new transcripts; use Recent Recordings ▸ Process Again for old ones.
+                Applies to new transcripts; use Recent Recordings ▸ Redo Transcript for old ones.
                 """,
             value: String(current), placeholder: "0.6")
         switch result {

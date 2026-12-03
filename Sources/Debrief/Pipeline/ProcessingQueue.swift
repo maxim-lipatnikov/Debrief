@@ -25,7 +25,12 @@ actor ProcessingQueue {
     /// transcription is on; a request from the menu always is.
     func enqueue(_ sessionDir: URL, plan: Plan = .auto, manual: Bool = false) {
         guard manual || Config.transcription().enabled else { return }
-        if !queue.contains(where: { $0.dir == sessionDir }) { queue.append((sessionDir, plan)) }
+        // Already waiting: the newer request decides what to run.
+        if let i = queue.firstIndex(where: { $0.dir == sessionDir }) {
+            if manual { queue[i].plan = plan }
+        } else {
+            queue.append((sessionDir, plan))
+        }
         drainIfIdle()
     }
 

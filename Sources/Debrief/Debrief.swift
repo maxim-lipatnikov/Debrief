@@ -250,7 +250,11 @@ final class AppController {
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "sleep 1; open \"$1\"", "sh", bundle]
+        // Wait until this process is gone, or `open` would just bring it forward.
+        process.arguments = [
+            "-c", "while kill -0 \"$2\" 2>/dev/null; do sleep 0.2; done; open \"$1\"", "sh", bundle,
+            String(ProcessInfo.processInfo.processIdentifier),
+        ]
         try? process.run()
         shutdown()
     }
