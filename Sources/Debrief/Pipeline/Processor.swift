@@ -46,6 +46,7 @@ struct Processor: Sendable {
     var enhancement = Config.LLMStep()
     var recapping = Config.LLMStep()
     var glossary = Config.Glossary.none
+    var fileName = FileName(FileName.defaultTemplate)
 
     /// A processor with the current settings from the config file. With
     /// `inRecordingFolders`, every output stays inside its recording's
@@ -54,7 +55,7 @@ struct Processor: Sendable {
     static func configured(engine: SpeechEngine, inRecordingFolders: Bool = false) -> Processor {
         var p = Processor(
             engine: engine, settings: Config.transcription(), enhancement: Config.enhancement(),
-            recapping: Config.recap(), glossary: Config.glossary())
+            recapping: Config.recap(), glossary: Config.glossary(), fileName: Config.fileName())
         if inRecordingFolders {
             p.settings.outputDir = nil
             p.enhancement.outputDir = nil
@@ -64,6 +65,8 @@ struct Processor: Sendable {
     }
 
     struct Outcome: Sendable {
+        /// File name shared by the session's Markdown files, without suffix and extension.
+        var name: String?
         var transcript: URL?
         var enhanced: URL?
         var recap: URL?
@@ -104,6 +107,7 @@ struct Processor: Sendable {
         }
         var completed = previous?.completedSteps ?? []
         var outcome = Outcome(
+            name: previous?.name,
             transcript: previous?.transcript_path.map { URL(fileURLWithPath: $0) },
             enhanced: previous?.enhanced_path.map { URL(fileURLWithPath: $0) },
             recap: previous?.recap_path.map { URL(fileURLWithPath: $0) }
@@ -116,6 +120,7 @@ struct Processor: Sendable {
                 status: status, step: step?.rawValue, error: error,
                 updated_at: ISO8601DateFormatter().string(from: Date()),
                 pid: status == .processing ? getpid() : nil,
+                name: outcome.name,
                 transcript_path: outcome.transcript?.path,
                 enhanced_path: outcome.enhanced?.path,
                 recap_path: outcome.recap?.path,
@@ -131,16 +136,22 @@ struct Processor: Sendable {
             do {
                 switch step {
                 case .transcribe:
-                    outcome.transcript = try await transcribe(session)
+                    try await transcribe(session)
+                    // With model-filled fields in the file name, the Markdown waits
+                    // for enhance, so files are written once under their final name.
+                    if fileName.fields.isEmpty || !steps.contains(.enhance) {
+                        try writeTranscript(session, values: storedFields(session), outcome: &outcome)
+                    }
                     if outcome.enhanced != nil, !steps.contains(.enhance) {
                         Log.info("\(session.id): enhanced transcript is now older than the transcript")
                     }
                 case .enhance:
-                    let (path, kept) = try await enhance(session)
-                    outcome.enhanced = path
+                    let (fields, kept) = try await enhance(session)
+                    try writeTranscript(session, values: fields, outcome: &outcome)
+                    try writeEnhanced(session, outcome: &outcome)
                     outcome.keptOriginal = kept
                 case .recap:
-                    outcome.recap = try await recap(session)
+                    try await recap(session, outcome: &outcome)
                 }
                 completed.append(step)
                 outcome.ran.append(step)
@@ -155,9 +166,8 @@ struct Processor: Sendable {
 
     // MARK: - transcribe
 
-    private func transcribe(_ session: SessionInfo) async throws -> URL {
-        let meta = try Self.readMeta(session.dir)
-        let (inputs, captureStatus) = try SessionMeta.readInputs(from: session.dir)
+    private func transcribe(_ session: SessionInfo) async throws {
+        let (inputs, _) = try SessionMeta.readInputs(from: session.dir)
 
         var micWords: [Word] = []
         var systemWords: [Word] = []
@@ -197,23 +207,17 @@ struct Processor: Sendable {
             turns: turns, meLabel: settings.meLabel, asrModel: SpeechEngine.asrModel
         )
         try Self.writeJSON(transcript, to: Self.transcriptJSON(session.dir))
-        let context = Self.context(session, meta: meta, captureStatus: captureStatus?.rawValue)
-        let path = transcriptMarkdown(session, start: context.start)
-        try FileManager.default.createDirectory(
-            at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(TranscriptWriter.render(transcript, context: context).utf8).write(to: path, options: .atomic)
-        return path
     }
 
     // MARK: - enhance
 
-    private func enhance(_ session: SessionInfo) async throws -> (URL, Int) {
-        let source = Self.transcriptJSON(session.dir)
-        guard let data = try? Data(contentsOf: source) else { throw ProcessError.noTranscript(session.id) }
-        let transcript = try JSONDecoder().decode(Transcript.self, from: data)
+    /// Corrects the transcript; returns the file name fields and how many
+    /// lines kept their original text.
+    private func enhance(_ session: SessionInfo) async throws -> ([String: String], Int) {
+        let transcript = try Self.readTranscript(Self.transcriptJSON(session.dir), id: session.id)
         let enhancer = Enhancer(
             llm: try llm(enhancement), modelName: enhancement.label, glossary: try glossaryText(),
-            style: Prompts.load("enhance"))
+            style: Prompts.load("enhance"), fields: fileName.fields)
         let result = try await enhancer.enhance(transcript)
         if result.keptOriginal > 0 {
             Log.info("enhance: kept the original for \(result.keptOriginal) line(s)")
@@ -221,46 +225,116 @@ struct Processor: Sendable {
         if !result.names.isEmpty {
             Log.info("enhance: named \(result.names.keys.sorted().map { "\($0) → \(result.names[$0]!)" }.joined(separator: ", "))")
         }
-
-        try Self.writeJSON(
-            result.transcript, to: SessionStore.workDir(session.dir).appendingPathComponent("transcript.enhanced.json"))
-        let meta = try? Self.readMeta(session.dir)
-        let capture: TrackStatus? = (try? SessionMeta.readInputs(from: session.dir))?.captureStatus
-        let context = Self.context(session, meta: meta ?? nil, captureStatus: capture?.rawValue)
-        let base = transcriptMarkdown(session, start: context.start)
-        let dir = enhancement.outputDir ?? base.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let path = dir.appendingPathComponent(Self.enhancedName(for: base))
-        try Data(TranscriptWriter.render(result.transcript, context: context).utf8).write(to: path, options: .atomic)
-        return (path, result.keptOriginal)
+        try Self.writeJSON(result.transcript, to: Self.enhancedJSON(session.dir))
+        return (result.fields, result.keptOriginal)
     }
 
     // MARK: - recap
 
-    private func recap(_ session: SessionInfo) async throws -> URL {
-        let work = SessionStore.workDir(session.dir)
-        let enhanced = work.appendingPathComponent("transcript.enhanced.json")
-        let source = FileManager.default.fileExists(atPath: enhanced.path) ? enhanced : Self.transcriptJSON(session.dir)
-        guard let data = try? Data(contentsOf: source) else { throw ProcessError.noTranscript(session.id) }
-        let transcript = try JSONDecoder().decode(Transcript.self, from: data)
+    private func recap(_ session: SessionInfo, outcome: inout Outcome) async throws {
+        let enhanced = Self.enhancedJSON(session.dir)
+        let hasEnhanced = FileManager.default.fileExists(atPath: enhanced.path)
+        let transcript = try Self.readTranscript(
+            hasEnhanced ? enhanced : Self.transcriptJSON(session.dir), id: session.id)
 
         let recapper = Recapper(
             llm: try llm(recapping), instructions: Prompts.load("recap"), glossary: try glossaryText())
         let body = try await recapper.recap(transcript)
 
-        let meta = try? Self.readMeta(session.dir)
-        let context = Self.context(session, meta: meta ?? nil, captureStatus: nil)
-        let base = transcriptMarkdown(session, start: context.start)
-        let dir = recapping.outputDir ?? base.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let path = dir.appendingPathComponent(Self.siblingName(for: base, suffix: "recap"))
-        let transcriptName = source == enhanced
-            ? Self.enhancedName(for: base) : base.lastPathComponent
+        let context = Self.context(session)
+        let name = outcome.name ?? uniqueName(session, values: storedFields(session), outcome: outcome)
+        outcome.name = name
+        let path = recapDir(session).appendingPathComponent("\(name) (recap).md")
         let text = TranscriptWriter.renderRecap(
             body, transcript: transcript, context: context, model: recapping.label,
-            transcriptName: transcriptName)
-        try Data(text.utf8).write(to: path, options: .atomic)
-        return path
+            transcriptName: hasEnhanced ? "\(name) (enhanced)" : name)
+        try Self.write(text, to: path)
+        Self.removeIfMoved(outcome.recap, now: path)
+        outcome.recap = path
+    }
+
+    // MARK: - Markdown files
+
+    /// Writes the raw transcript under the name the template gives for
+    /// `values`. A changed name moves the session's other files with it, so
+    /// a re-run never leaves copies under an old name.
+    private func writeTranscript(_ session: SessionInfo, values: [String: String], outcome: inout Outcome) throws {
+        let transcript = try Self.readTranscript(Self.transcriptJSON(session.dir), id: session.id)
+        let name = uniqueName(session, values: values, outcome: outcome)
+        let path = transcriptDir(session).appendingPathComponent("\(name).md")
+        var context = Self.context(session)
+        context.fields = values
+        try Self.write(TranscriptWriter.render(transcript, context: context), to: path)
+        Self.removeIfMoved(outcome.transcript, now: path)
+        outcome.transcript = path
+        if outcome.name != name, let old = outcome.recap, FileManager.default.fileExists(atPath: old.path) {
+            let moved = recapDir(session).appendingPathComponent("\(name) (recap).md")
+            try? FileManager.default.moveItem(at: old, to: moved)
+            outcome.recap = moved
+        }
+        outcome.name = name
+    }
+
+    private func writeEnhanced(_ session: SessionInfo, outcome: inout Outcome) throws {
+        let transcript = try Self.readTranscript(Self.enhancedJSON(session.dir), id: session.id)
+        let name = outcome.name ?? uniqueName(session, values: transcript.fields ?? [:], outcome: outcome)
+        let path = enhancedDir(session).appendingPathComponent("\(name) (enhanced).md")
+        var context = Self.context(session)
+        context.fields = transcript.fields ?? [:]
+        try Self.write(TranscriptWriter.render(transcript, context: context), to: path)
+        Self.removeIfMoved(outcome.enhanced, now: path)
+        outcome.enhanced = path
+        outcome.name = name
+    }
+
+    /// The template's name, with " 2", " 3"... when another meeting already
+    /// has a file by that name. The session's own files never count.
+    func uniqueName(_ session: SessionInfo, values: [String: String], outcome: Outcome) -> String {
+        let base = fileName.render(start: Self.context(session).start, values: values)
+        let own = Set([outcome.transcript, outcome.enhanced, outcome.recap].compactMap { $0?.standardizedFileURL.path })
+        func taken(_ name: String) -> Bool {
+            [
+                transcriptDir(session).appendingPathComponent("\(name).md"),
+                enhancedDir(session).appendingPathComponent("\(name) (enhanced).md"),
+                recapDir(session).appendingPathComponent("\(name) (recap).md"),
+            ].contains { url in
+                FileManager.default.fileExists(atPath: url.path) && !own.contains(url.standardizedFileURL.path)
+            }
+        }
+        var name = base
+        var n = 2
+        while taken(name) {
+            name = "\(base) \(n)"
+            n += 1
+        }
+        return name
+    }
+
+    /// File name fields from the last enhance, if any.
+    private func storedFields(_ session: SessionInfo) -> [String: String] {
+        (try? Self.readTranscript(Self.enhancedJSON(session.dir), id: session.id))?.fields ?? [:]
+    }
+
+    // Folders come from the settings rather than stored paths, so a moved
+    // session never writes to its old place.
+    func transcriptDir(_ session: SessionInfo) -> URL { settings.outputDir ?? session.dir }
+    func enhancedDir(_ session: SessionInfo) -> URL { enhancement.outputDir ?? transcriptDir(session) }
+    func recapDir(_ session: SessionInfo) -> URL { recapping.outputDir ?? transcriptDir(session) }
+
+    private static func write(_ text: String, to url: URL) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url, options: .atomic)
+    }
+
+    private static func removeIfMoved(_ old: URL?, now: URL) {
+        guard let old, old.standardizedFileURL != now.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: old)
+    }
+
+    private static func readTranscript(_ url: URL, id: String) throws -> Transcript {
+        guard let data = try? Data(contentsOf: url) else { throw ProcessError.noTranscript(id) }
+        return try JSONDecoder().decode(Transcript.self, from: data)
     }
 
     private func llm(_ step: Config.LLMStep) throws -> any LLMBackend {
@@ -275,27 +349,18 @@ struct Processor: Sendable {
         }
     }
 
-    /// Where the transcript Markdown goes, derived from the settings rather
-    /// than a stored path, so a moved session never writes to its old place.
-    func transcriptMarkdown(_ session: SessionInfo, start: Date) -> URL {
-        if let dir = settings.outputDir {
-            return dir.appendingPathComponent(TranscriptWriter.fileName(for: start))
-        }
-        return session.dir.appendingPathComponent("transcript.md")
-    }
-
-    /// "2026-12-03 09-59.md" → "2026-12-03 09-59 (enhanced).md".
-    static func enhancedName(for transcript: URL) -> String {
-        siblingName(for: transcript, suffix: "enhanced")
-    }
-
-    /// "2026-12-03 09-59.md" + "recap" → "2026-12-03 09-59 (recap).md".
-    static func siblingName(for transcript: URL, suffix: String) -> String {
-        transcript.deletingPathExtension().lastPathComponent + " (\(suffix)).md"
-    }
-
     static func transcriptJSON(_ session: URL) -> URL {
         SessionStore.workDir(session).appendingPathComponent("transcript.json")
+    }
+
+    static func enhancedJSON(_ session: URL) -> URL {
+        SessionStore.workDir(session).appendingPathComponent("transcript.enhanced.json")
+    }
+
+    private static func context(_ session: SessionInfo) -> TranscriptWriter.Context {
+        let meta = (try? readMeta(session.dir)) ?? nil
+        let capture = (try? SessionMeta.readInputs(from: session.dir))?.captureStatus
+        return context(session, meta: meta, captureStatus: capture?.rawValue)
     }
 
     private static func context(_ session: SessionInfo, meta: SessionMeta?, captureStatus: String?)

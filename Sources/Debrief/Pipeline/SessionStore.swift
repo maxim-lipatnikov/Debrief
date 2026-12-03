@@ -16,6 +16,8 @@ struct ProcessingState: Codable, Equatable, Sendable {
     var error: String?
     var updated_at: String
     var pid: Int32?
+    /// File name of the session's Markdown files (without suffix).
+    var name: String? = nil
     var transcript_path: String?
     var enhanced_path: String? = nil
     var recap_path: String? = nil

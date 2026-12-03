@@ -19,6 +19,8 @@ struct Enhancer: Sendable {
     let glossary: String?
     /// How to edit and how to write names; see `Prompts.enhanceDefault`.
     var style: String = Prompts.enhanceDefault
+    /// `file_name` fields for the model to fill, e.g. ["title"].
+    var fields: [String] = []
     /// Paragraphs from one speaker stop growing past this length, so
     /// timestamps stay useful for finding a moment in a long monologue.
     var maxParagraphMs = 180_000
@@ -29,6 +31,8 @@ struct Enhancer: Sendable {
         let keptOriginal: Int
         /// Speaker id → name found by the model.
         let names: [String: String]
+        /// Values for `fields`; empty or missing ones left out.
+        let fields: [String: String]
     }
 
     func enhance(_ transcript: Transcript) async throws -> Result {
@@ -37,10 +41,11 @@ struct Enhancer: Sendable {
         Log.info("enhance: \(utterances.count) lines in one call with \(modelName)")
 
         let me = transcript.speakers[TranscriptBuilder.meId] ?? "Me"
-        let system = Self.systemPrompt(me: me, style: style, glossary: glossary)
+        let system = Self.systemPrompt(me: me, style: style, glossary: glossary, fields: fields)
         let reply = try await withRetry { try await llm.complete(system: system, prompt: Self.render(utterances)) }
         let corrected = Self.parseCorrections(reply)
         let names = Self.parseNames(reply, ids: remote)
+        let values = Self.parseFields(reply, names: Set(fields))
 
         var kept = 0
         var lines: [Utterance] = []
@@ -65,9 +70,10 @@ struct Enhancer: Sendable {
             asr_model: transcript.asr_model,
             speakers: speakers,
             utterances: lines,
-            enhanced_by: modelName
+            enhanced_by: modelName,
+            fields: values.isEmpty ? nil : values
         )
-        return Result(transcript: result, keptOriginal: kept, names: names)
+        return Result(transcript: result, keptOriginal: kept, names: names, fields: values)
     }
 
     private func withRetry<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {
@@ -114,18 +120,30 @@ struct Enhancer: Sendable {
     }
 
     static let speakersMarker = "SPEAKERS:"
+    static let fieldsMarker = "FIELDS:"
 
     /// The JSON object after the last "SPEAKERS:" marker, keeping string
     /// values for known ids.
     static func parseNames(_ reply: String, ids: Set<String>) -> [String: String] {
-        guard let marker = reply.range(of: speakersMarker, options: .backwards) else { return [:] }
-        let tail = reply[marker.upperBound...]
-        guard let open = tail.firstIndex(of: "{"), let close = tail.lastIndex(of: "}"), open < close,
-            let data = String(tail[open...close]).data(using: .utf8),
+        jsonStrings(after: speakersMarker, in: reply, keys: ids)
+    }
+
+    /// The JSON object after the last "FIELDS:" marker.
+    static func parseFields(_ reply: String, names: Set<String>) -> [String: String] {
+        names.isEmpty ? [:] : jsonStrings(after: fieldsMarker, in: reply, keys: names)
+    }
+
+    /// Non-empty string values for `keys` from the one-line JSON object that
+    /// follows the last `marker`.
+    static func jsonStrings(after marker: String, in reply: String, keys: Set<String>) -> [String: String] {
+        guard let found = reply.range(of: marker, options: .backwards) else { return [:] }
+        let line = reply[found.upperBound...].prefix { !$0.isNewline }
+        guard let open = line.firstIndex(of: "{"), let close = line.lastIndex(of: "}"), open < close,
+            let data = String(line[open...close]).data(using: .utf8),
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return [:] }
         var out: [String: String] = [:]
-        for (id, value) in json where ids.contains(id) {
+        for (id, value) in json where keys.contains(id) {
             if let name = (value as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty {
                 out[id] = name
             }
@@ -146,9 +164,22 @@ struct Enhancer: Sendable {
         return ratio >= 0.5 && ratio <= 1.5
     }
 
+    /// The optional third output line: values for the file name fields.
+    static func fieldsStep(_ fields: [String]) -> String {
+        guard !fields.isEmpty else { return "" }
+        let keys = fields.map { "\"\($0)\"" }.joined(separator: ", ")
+        let example = fields.map { "\"\($0)\": \"...\"" }.joined(separator: ", ")
+        return """
+
+            3. Then one more line: \(fieldsMarker) followed by a JSON object with the keys \(keys): \
+            short plain-text values describing this meeting, used in its file name, for example \
+            \(fieldsMarker) {\(example)}
+            """
+    }
+
     /// The fixed protocol around the editable style and the glossary. The
     /// protocol is what the parsing above relies on, so it is not editable.
-    static func systemPrompt(me: String, style: String, glossary: String?) -> String {
+    static func systemPrompt(me: String, style: String, glossary: String?, fields: [String] = []) -> String {
         var prompt = """
             You edit an automatic speech recognition transcript of a meeting into clean, readable \
             text and identify who is speaking.
@@ -161,9 +192,9 @@ struct Enhancer: Sendable {
             1. For every input line, in the same order, one line "[id] edited text": the same id, \
             without the speaker. Never merge, split, add or skip lines. If a line is nothing but \
             filler sounds, output its id with nothing after it.
-            2. Then one last line: \(speakersMarker) followed by a JSON object mapping every \
+            2. Then one line: \(speakersMarker) followed by a JSON object mapping every \
             participant id (s1, s2, ...) to a name, or null when it is not clear, for example \
-            \(speakersMarker) {"s1": "Anna", "s2": null}
+            \(speakersMarker) {"s1": "Anna", "s2": null}\(fieldsStep(fields))
 
             Whatever the instructions below say, never summarize, shorten the content, translate \
             or reorder anything, never drop facts, numbers, names, opinions or questions, and \

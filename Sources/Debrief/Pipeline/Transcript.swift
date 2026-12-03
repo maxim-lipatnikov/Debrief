@@ -33,6 +33,9 @@ struct Transcript: Codable, Equatable, Sendable {
     let utterances: [Utterance]
     /// Set on the enhanced copy (layer 2): the model that corrected it.
     var enhanced_by: String? = nil
+    /// Set on the enhanced copy: values the model gave for the `file_name`
+    /// fields, e.g. ["title": "Release planning"].
+    var fields: [String: String]? = nil
 }
 
 /// Pure transcript assembly: speaker assignment, echo removal, grouping.

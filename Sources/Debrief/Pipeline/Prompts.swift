@@ -50,6 +50,9 @@ enum Prompts {
 
         Name a speaker only when the conversation or the glossary makes it clear. Write names \
         as the glossary writes them, otherwise as they are spoken.
+
+        File name fields, when asked for: title is 2-5 words on what the meeting was about; if \
+        the glossary names this meeting, use that name.
         """
 
     /// What the recap contains and how it looks. The model sees the

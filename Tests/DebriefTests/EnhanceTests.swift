@@ -110,6 +110,24 @@ struct FakeLLM: LLMBackend {
         #expect(result.keptOriginal == 2)
     }
 
+    @Test func fieldsAreAskedForAndParsed() async throws {
+        #expect(!Enhancer.systemPrompt(me: "Alex", style: "x", glossary: nil).contains("FIELDS:"))
+        let prompt = Enhancer.systemPrompt(me: "Alex", style: "x", glossary: nil, fields: ["title", "topic"])
+        #expect(prompt.contains(#"keys "title", "topic""#))
+        let reply = "[0] hi\nSPEAKERS: {\"s1\": \"Sam\"}\nFIELDS: {\"title\": \"Release planning\", \"topic\": \"\", \"x\": \"y\"}"
+        #expect(Enhancer.parseFields(reply, names: ["title", "topic"]) == ["title": "Release planning"])
+        #expect(Enhancer.parseNames(reply, ids: ["s1"]) == ["s1": "Sam"])
+        #expect(Enhancer.parseFields(reply, names: []).isEmpty)
+
+        var llm = FakeLLM()
+        llm.names = "SPEAKERS: {}\nFIELDS: {\"title\": \"Kickoff\"}"
+        var enhancer = Enhancer(llm: llm, modelName: "fake", glossary: nil)
+        enhancer.fields = ["title"]
+        let result = try await enhancer.enhance(transcript(["hello"]))
+        #expect(result.fields == ["title": "Kickoff"])
+        #expect(result.transcript.fields == ["title": "Kickoff"])
+    }
+
     @Test func systemPromptWrapsStyleAndGlossary() {
         let prompt = Enhancer.systemPrompt(me: "Alex", style: "  Be brief.\n", glossary: "Jira is a tracker.")
         #expect(prompt.contains("Speaker \"me\" is Alex"))
@@ -161,10 +179,6 @@ struct FakeLLM: LLMBackend {
         #expect(Prompts.load("nope-\(UUID().uuidString)").isEmpty)
     }
 
-    @Test func enhancedFileName() {
-        let url = URL(fileURLWithPath: "/notes/2026-12-03 09-59.md")
-        #expect(Processor.enhancedName(for: url) == "2026-12-03 09-59 (enhanced).md")
-    }
 }
 
 @Suite struct RecapTests {
@@ -209,8 +223,6 @@ struct FakeLLM: LLMBackend {
     @Test func recapStepAndFileName() {
         #expect(Plan.from(.enhance).steps(enabled: [.transcribe, .enhance, .recap], completed: []) == [.enhance, .recap])
         #expect(Plan.auto.steps(enabled: [.transcribe, .recap], completed: [.transcribe]) == [.recap])
-        let url = URL(fileURLWithPath: "/notes/2026-12-03 09-59.md")
-        #expect(Processor.siblingName(for: url, suffix: "recap") == "2026-12-03 09-59 (recap).md")
         #expect(Prompts.defaultText("recap") == Prompts.recapDefault)
     }
 }

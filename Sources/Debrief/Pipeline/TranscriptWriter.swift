@@ -9,10 +9,8 @@ enum TranscriptWriter {
         let start: Date
         let durationSeconds: Int
         let captureStatus: String?
-    }
-
-    static func fileName(for start: Date) -> String {
-        stamp(start, "yyyy-MM-dd HH-mm") + ".md"
+        /// `file_name` fields from the model, shown in the front matter.
+        var fields: [String: String] = [:]
     }
 
     static func render(_ transcript: Transcript, context: Context) -> String {
@@ -25,6 +23,7 @@ enum TranscriptWriter {
             "speakers:",
         ]
         lines += labels.map { "  - \(yamlString($0))" }
+        lines += context.fields.keys.sorted().map { "\($0): \(yamlString(context.fields[$0]!))" }
         lines += [
             "recording: \(yamlString(context.sessionDir.path))",
             "asr: \(transcript.asr_model)",
@@ -57,6 +56,7 @@ enum TranscriptWriter {
             "speakers:",
         ]
         lines += labels.map { "  - \(yamlString($0))" }
+        lines += (transcript.fields ?? [:]).keys.sorted().map { "\($0): \(yamlString(transcript.fields![$0]!))" }
         lines += [
             "transcript: \(yamlString("[[" + transcriptName.replacingOccurrences(of: ".md", with: "") + "]]"))",
             "recap: \(model)",

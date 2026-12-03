@@ -75,6 +75,9 @@ enum Config {
             unsetMeaning: nil,
             help: "Folder for recaps, named like the transcript plus \" (recap)\"."),
         Setting(
+            key: "file_name", kind: .text, defaultValue: FileName.defaultTemplate, unsetMeaning: nil,
+            help: "Name of the Markdown files: {date} and {time} of the recording, plus any {field} the model fills during enhance, e.g. \"{date} {time} {title}\"."),
+        Setting(
             key: "glossary", kind: .path, defaultValue: defaultGlossary, unsetMeaning: nil,
             help: "Markdown file with people, roles and terms the model should know. Used if it exists."),
     ]
@@ -148,6 +151,10 @@ enum Config {
         step.effort = f.string("\(key).effort")
         step.outputDir = expand(f.string("\(key).dir") ?? setting("\(key).dir")!.defaultValue!)
         return step
+    }
+
+    static func fileName() -> FileName {
+        FileName(file.string("file_name") ?? FileName.defaultTemplate)
     }
 
     /// The glossary shared by the LLM steps.

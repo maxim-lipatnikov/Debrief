@@ -144,6 +144,54 @@ import Testing
         #expect(md.contains("capture: recovered"))
         #expect(md.contains("**Speaker 1** [0:02]: Hi."))
         #expect(md.contains("**Alex** [1:02:05]: Bye."))
-        #expect(TranscriptWriter.fileName(for: start) == "2026-12-03 09-59.md")
+        #expect(FileName(FileName.defaultTemplate).render(start: start, values: [:]) == "2026-12-03 09-59")
+    }
+}
+
+@Suite struct FileNameTests {
+    let start = Date(timeIntervalSince1970: 0).addingTimeInterval(
+        TimeInterval(-TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: 0))))
+
+    @Test func builtInsAndModelFields() {
+        let name = FileName("{time} {date} {title} {participants} {title}")
+        #expect(name.fields == ["title", "participants"])
+        #expect(name.render(start: start, values: ["title": "Release planning", "participants": "Sam, Priya"])
+            == "00-00 1970-01-01 Release planning Sam, Priya Release planning")
+    }
+
+    @Test func emptyAndUnsafeValues() {
+        let name = FileName("{date} {title} - {topic}")
+        #expect(name.render(start: start, values: [:]) == "1970-01-01")
+        #expect(name.render(start: start, values: ["title": "Q3: plan/review [draft]\n"]) == "1970-01-01 Q3 plan review draft")
+        #expect(FileName("{title}").render(start: start, values: [:]) == "1970-01-01 00-00")
+        #expect(FileName("  ").template == FileName.defaultTemplate)
+        let long = String(repeating: "x", count: 100)
+        #expect(FileName("{title}").render(start: start, values: ["title": long]).count == FileName.maxValueLength)
+    }
+}
+
+@Suite struct OutputNameTests {
+    @Test func takenNamesGetANumberButOwnFilesDoNot() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let session = root.appendingPathComponent("2026.12.03-0959")
+        let out = root.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        var settings = Config.Transcription()
+        settings.outputDir = out
+        let processor = Processor(
+            engine: SpeechEngine(), settings: settings, fileName: FileName("{date} {title}"))
+        let info = SessionInfo(id: "2026.12.03-0959", dir: session, state: nil)
+        let values = ["title": "Sync"]
+
+        #expect(processor.uniqueName(info, values: values, outcome: .init()) == "2026-12-03 Sync")
+        let other = out.appendingPathComponent("2026-12-03 Sync.md")
+        try Data().write(to: other)
+        #expect(processor.uniqueName(info, values: values, outcome: .init()) == "2026-12-03 Sync 2")
+        var own = Processor.Outcome()
+        own.transcript = other
+        #expect(processor.uniqueName(info, values: values, outcome: own) == "2026-12-03 Sync")
     }
 }

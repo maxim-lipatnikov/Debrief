@@ -68,6 +68,19 @@ Enhanced/     2026-12-03 09-59 (enhanced).md
 Recaps/       2026-12-03 09-59 (recap).md
 ```
 
+File names follow the `file_name` template. Besides `{date}` and `{time}`, any `{field}`
+in it is filled by the language model during enhance, so files can carry what the meeting
+was about:
+
+```bash
+debrief config set file_name "{date} {time} {title}"    # 2026-12-03 09-59 Release planning.md
+debrief config set file_name "{date} {title} {participants}"
+```
+
+The model reads the field name; add a hint to the enhance prompt or the glossary when you
+want something specific (for example, the names of your recurring meetings). With
+model-filled fields, the transcript is written once the enhance step has named it.
+
 A transcript looks like this:
 
 ```markdown
@@ -157,6 +170,7 @@ cost against your plan's limits.
 | `recap.model` | `claude-cli:sonnet` | Model for the recap, as `backend:model`. |
 | `recap.effort` | the model's default | Reasoning effort for the recap. |
 | `recap.dir` | `~/Documents/Debrief/Recaps` | Folder for recaps. |
+| `file_name` | `{date} {time}` | File name template; `{date}`, `{time}` and any `{field}` the model fills during enhance. |
 | `glossary` | `~/.config/debrief/glossary.md` | Markdown with people, roles and terms, used by both steps if it exists. |
 
 ## Credits
