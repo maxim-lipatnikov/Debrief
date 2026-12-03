@@ -1,8 +1,9 @@
 import Foundation
 
-/// The `file_name` template, e.g. "{date} {time} {title}". `{date}` and
-/// `{time}` come from the recording; every other `{field}` is filled by the
-/// model during enhance (see `Enhancer.fields`). Empty fields disappear.
+/// The `file_name` template of the model's files (enhanced, recap), e.g.
+/// "{date} {time} {title}". `{date}` and `{time}` come from the recording;
+/// every other `{field}` is filled by the first model step that runs
+/// (`Enhancer.fields`, else `Recapper.fields`). Empty fields disappear.
 struct FileName: Sendable, Equatable {
     let template: String
 

@@ -187,11 +187,14 @@ import Testing
         let values = ["title": "Sync"]
 
         #expect(processor.uniqueName(info, values: values, outcome: .init()) == "2026-12-03 Sync")
-        let other = out.appendingPathComponent("2026-12-03 Sync.md")
+        // The raw transcript is always "{date} {time}" and never takes a name.
+        try Data().write(to: out.appendingPathComponent("2026-12-03 Sync.md"))
+        #expect(processor.uniqueName(info, values: values, outcome: .init()) == "2026-12-03 Sync")
+        let other = out.appendingPathComponent("2026-12-03 Sync (enhanced).md")
         try Data().write(to: other)
         #expect(processor.uniqueName(info, values: values, outcome: .init()) == "2026-12-03 Sync 2")
         var own = Processor.Outcome()
-        own.transcript = other
+        own.enhanced = other
         #expect(processor.uniqueName(info, values: values, outcome: own) == "2026-12-03 Sync")
     }
 }

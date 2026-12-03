@@ -207,8 +207,9 @@ struct FakeLLM: LLMBackend {
     }
 
     @Test func recapIsTrimmedAndFramed() async throws {
-        let body = try await Recapper(llm: EchoLLM(), glossary: nil).recap(transcript)
+        let (body, fields) = try await Recapper(llm: EchoLLM(), glossary: nil).recap(transcript)
         #expect(body == "### Decisions\n- Ship on Friday.")
+        #expect(fields.isEmpty)
         let context = TranscriptWriter.Context(
             sessionId: "2026.12.03-0959", sessionDir: URL(fileURLWithPath: "/r"),
             start: Date(timeIntervalSince1970: 0), durationSeconds: 70, captureStatus: nil)
@@ -218,6 +219,16 @@ struct FakeLLM: LLMBackend {
         #expect(text.contains("transcript: \"[[2026-12-03 09-59 (enhanced)]]\""))
         #expect(text.contains("  - \"Alex\"\n  - \"Sam\""))
         #expect(text.hasSuffix("---\n\n### Decisions\n- Ship on Friday.\n"))
+    }
+
+    @Test func recapAsksForFieldsAndStripsThem() {
+        #expect(Recapper.systemPrompt(instructions: "x", glossary: nil, fields: ["title"]).contains("FIELDS:"))
+        #expect(!Recapper.systemPrompt(instructions: "x", glossary: nil).contains("FIELDS:"))
+        let reply = "### Decisions\n- Ship on Friday.\n\nFIELDS: {\"title\": \"Release review\"}\n"
+        let (body, fields) = Recapper.split(reply, fields: ["title"])
+        #expect(body == "### Decisions\n- Ship on Friday.")
+        #expect(fields == ["title": "Release review"])
+        #expect(Recapper.split(reply, fields: []).0.hasSuffix("}"))
     }
 
     @Test func recapStepAndFileName() {

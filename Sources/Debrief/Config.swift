@@ -76,7 +76,7 @@ enum Config {
             help: "Folder for recaps, named like the transcript plus \" (recap)\"."),
         Setting(
             key: "file_name", kind: .text, defaultValue: FileName.defaultTemplate, unsetMeaning: nil,
-            help: "Name of the Markdown files: {date} and {time} of the recording, plus any {field} the model fills during enhance, e.g. \"{date} {time} {title}\"."),
+            help: "Name of enhanced transcripts and recaps: {date} and {time} of the recording, plus any {field} the model fills, e.g. \"{date} {time} {title}\". Raw transcripts are always \"{date} {time}\"."),
         Setting(
             key: "glossary", kind: .path, defaultValue: defaultGlossary, unsetMeaning: nil,
             help: "Markdown file with people, roles and terms the model should know. Used if it exists."),

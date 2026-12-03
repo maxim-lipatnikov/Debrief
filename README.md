@@ -68,18 +68,19 @@ Enhanced/     2026-12-03 09-59 (enhanced).md
 Recaps/       2026-12-03 09-59 (recap).md
 ```
 
-File names follow the `file_name` template. Besides `{date}` and `{time}`, any `{field}`
-in it is filled by the language model during enhance, so files can carry what the meeting
-was about:
+The transcript is always named by date and time and is written as soon as recognition
+ends. The enhanced transcript and the recap follow the `file_name` template: besides
+`{date}` and `{time}`, any `{field}` in it is filled by the language model, so these files
+can carry what the meeting was about:
 
 ```bash
-debrief config set file_name "{date} {time} {title}"    # 2026-12-03 09-59 Release planning.md
+debrief config set file_name "{date} {time} {title}"    # 2026-12-03 09-59 Release planning (recap).md
 debrief config set file_name "{date} {title} {participants}"
 ```
 
-The model reads the field name; add a hint to the enhance prompt or the glossary when you
-want something specific (for example, the names of your recurring meetings). With
-model-filled fields, the transcript is written once the enhance step has named it.
+The fields are filled by the first model step that runs: enhance when it is on, otherwise
+the recap. The model reads the field name; add a hint to the prompt or the glossary when
+you want something specific (for example, the names of your recurring meetings).
 
 A transcript looks like this:
 
@@ -170,7 +171,7 @@ cost against your plan's limits.
 | `recap.model` | `claude-cli:sonnet` | Model for the recap, as `backend:model`. |
 | `recap.effort` | the model's default | Reasoning effort for the recap. |
 | `recap.dir` | `~/Documents/Debrief/Recaps` | Folder for recaps. |
-| `file_name` | `{date} {time}` | File name template; `{date}`, `{time}` and any `{field}` the model fills during enhance. |
+| `file_name` | `{date} {time}` | Name of enhanced transcripts and recaps; `{date}`, `{time}` and any `{field}` the model fills. |
 | `glossary` | `~/.config/debrief/glossary.md` | Markdown with people, roles and terms, used by both steps if it exists. |
 
 ## Credits

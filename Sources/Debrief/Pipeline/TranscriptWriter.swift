@@ -45,7 +45,8 @@ enum TranscriptWriter {
 
     /// The recap with front matter pointing back at its transcript.
     static func renderRecap(
-        _ body: String, transcript: Transcript, context: Context, model: String, transcriptName: String
+        _ body: String, transcript: Transcript, context: Context, model: String, transcriptName: String,
+        fields: [String: String] = [:]
     ) -> String {
         let labels = speakerOrder(transcript).map { transcript.speakers[$0] ?? $0 }
         var lines = [
@@ -56,7 +57,7 @@ enum TranscriptWriter {
             "speakers:",
         ]
         lines += labels.map { "  - \(yamlString($0))" }
-        lines += (transcript.fields ?? [:]).keys.sorted().map { "\($0): \(yamlString(transcript.fields![$0]!))" }
+        lines += fields.keys.sorted().map { "\($0): \(yamlString(fields[$0]!))" }
         lines += [
             "transcript: \(yamlString("[[" + transcriptName.replacingOccurrences(of: ".md", with: "") + "]]"))",
             "recap: \(model)",

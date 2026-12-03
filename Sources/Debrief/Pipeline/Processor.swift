@@ -65,8 +65,11 @@ struct Processor: Sendable {
     }
 
     struct Outcome: Sendable {
-        /// File name shared by the session's Markdown files, without suffix and extension.
+        /// Name of the model's files (enhanced, recap), without suffix and
+        /// extension. The raw transcript is always "{date} {time}".
         var name: String?
+        /// `file_name` fields filled by the model, once a step has asked.
+        var fields: [String: String]?
         var transcript: URL?
         var enhanced: URL?
         var recap: URL?
@@ -108,6 +111,9 @@ struct Processor: Sendable {
         var completed = previous?.completedSteps ?? []
         var outcome = Outcome(
             name: previous?.name,
+            // States from before fields were stored: the enhanced JSON has them.
+            fields: previous?.fields
+                ?? (try? Self.readTranscript(Self.enhancedJSON(session.dir), id: session.id))?.fields,
             transcript: previous?.transcript_path.map { URL(fileURLWithPath: $0) },
             enhanced: previous?.enhanced_path.map { URL(fileURLWithPath: $0) },
             recap: previous?.recap_path.map { URL(fileURLWithPath: $0) }
@@ -121,6 +127,7 @@ struct Processor: Sendable {
                 updated_at: ISO8601DateFormatter().string(from: Date()),
                 pid: status == .processing ? getpid() : nil,
                 name: outcome.name,
+                fields: outcome.fields,
                 transcript_path: outcome.transcript?.path,
                 enhanced_path: outcome.enhanced?.path,
                 recap_path: outcome.recap?.path,
@@ -137,17 +144,13 @@ struct Processor: Sendable {
                 switch step {
                 case .transcribe:
                     try await transcribe(session)
-                    // With model-filled fields in the file name, the Markdown waits
-                    // for enhance, so files are written once under their final name.
-                    if fileName.fields.isEmpty || !steps.contains(.enhance) {
-                        try writeTranscript(session, values: storedFields(session), outcome: &outcome)
-                    }
+                    try writeTranscript(session, outcome: &outcome)
                     if outcome.enhanced != nil, !steps.contains(.enhance) {
                         Log.info("\(session.id): enhanced transcript is now older than the transcript")
                     }
                 case .enhance:
                     let (fields, kept) = try await enhance(session)
-                    try writeTranscript(session, values: fields, outcome: &outcome)
+                    name(session, fields: fields, outcome: &outcome)
                     try writeEnhanced(session, outcome: &outcome)
                     outcome.keptOriginal = kept
                 case .recap:
@@ -237,17 +240,22 @@ struct Processor: Sendable {
         let transcript = try Self.readTranscript(
             hasEnhanced ? enhanced : Self.transcriptJSON(session.dir), id: session.id)
 
+        // The recap fills only the file name fields enhance has not.
+        let known = outcome.fields ?? [:]
+        let ask = fileName.fields.filter { known[$0] == nil }
         let recapper = Recapper(
-            llm: try llm(recapping), instructions: Prompts.load("recap"), glossary: try glossaryText())
-        let body = try await recapper.recap(transcript)
+            llm: try llm(recapping), instructions: Prompts.load("recap"), glossary: try glossaryText(),
+            fields: ask)
+        let (body, fields) = try await recapper.recap(transcript)
+        name(session, fields: known.merging(fields) { old, _ in old }, outcome: &outcome)
+        let name = outcome.name!
 
-        let context = Self.context(session)
-        let name = outcome.name ?? uniqueName(session, values: storedFields(session), outcome: outcome)
-        outcome.name = name
         let path = recapDir(session).appendingPathComponent("\(name) (recap).md")
+        let rawName = Self.rawName(session)
         let text = TranscriptWriter.renderRecap(
-            body, transcript: transcript, context: context, model: recapping.label,
-            transcriptName: hasEnhanced ? "\(name) (enhanced)" : name)
+            body, transcript: transcript, context: Self.context(session), model: recapping.label,
+            transcriptName: outcome.enhanced != nil && hasEnhanced ? "\(name) (enhanced)" : rawName,
+            fields: outcome.fields ?? [:])
         try Self.write(text, to: path)
         Self.removeIfMoved(outcome.recap, now: path)
         outcome.recap = path
@@ -255,46 +263,56 @@ struct Processor: Sendable {
 
     // MARK: - Markdown files
 
-    /// Writes the raw transcript under the name the template gives for
-    /// `values`. A changed name moves the session's other files with it, so
-    /// a re-run never leaves copies under an old name.
-    private func writeTranscript(_ session: SessionInfo, values: [String: String], outcome: inout Outcome) throws {
+    /// The raw transcript is always "{date} {time}.md": it is written as
+    /// soon as recognition ends, before any model has named the meeting.
+    static func rawName(_ session: SessionInfo) -> String {
+        FileName(FileName.defaultTemplate).render(start: context(session).start, values: [:])
+    }
+
+    private func writeTranscript(_ session: SessionInfo, outcome: inout Outcome) throws {
         let transcript = try Self.readTranscript(Self.transcriptJSON(session.dir), id: session.id)
-        let name = uniqueName(session, values: values, outcome: outcome)
-        let path = transcriptDir(session).appendingPathComponent("\(name).md")
-        var context = Self.context(session)
-        context.fields = values
-        try Self.write(TranscriptWriter.render(transcript, context: context), to: path)
+        let path = transcriptDir(session).appendingPathComponent("\(Self.rawName(session)).md")
+        try Self.write(TranscriptWriter.render(transcript, context: Self.context(session)), to: path)
         Self.removeIfMoved(outcome.transcript, now: path)
         outcome.transcript = path
-        if outcome.name != name, let old = outcome.recap, FileManager.default.fileExists(atPath: old.path) {
-            let moved = recapDir(session).appendingPathComponent("\(name) (recap).md")
-            try? FileManager.default.moveItem(at: old, to: moved)
-            outcome.recap = moved
-        }
-        outcome.name = name
     }
 
     private func writeEnhanced(_ session: SessionInfo, outcome: inout Outcome) throws {
         let transcript = try Self.readTranscript(Self.enhancedJSON(session.dir), id: session.id)
-        let name = outcome.name ?? uniqueName(session, values: transcript.fields ?? [:], outcome: outcome)
-        let path = enhancedDir(session).appendingPathComponent("\(name) (enhanced).md")
+        let path = enhancedDir(session).appendingPathComponent("\(outcome.name!) (enhanced).md")
         var context = Self.context(session)
-        context.fields = transcript.fields ?? [:]
+        context.fields = outcome.fields ?? [:]
         try Self.write(TranscriptWriter.render(transcript, context: context), to: path)
         Self.removeIfMoved(outcome.enhanced, now: path)
         outcome.enhanced = path
-        outcome.name = name
+    }
+
+    /// Settles the name of the model's files from `fields`. When a re-run
+    /// changes it, the session's existing enhanced and recap files move to
+    /// the new name instead of staying behind as copies.
+    private func name(_ session: SessionInfo, fields: [String: String], outcome: inout Outcome) {
+        outcome.fields = fields
+        let name = uniqueName(session, values: fields, outcome: outcome)
+        defer { outcome.name = name }
+        guard let old = outcome.name, old != name else { return }
+        let fm = FileManager.default
+        if let from = outcome.enhanced, fm.fileExists(atPath: from.path) {
+            let to = enhancedDir(session).appendingPathComponent("\(name) (enhanced).md")
+            if (try? fm.moveItem(at: from, to: to)) != nil { outcome.enhanced = to }
+        }
+        if let from = outcome.recap, fm.fileExists(atPath: from.path) {
+            let to = recapDir(session).appendingPathComponent("\(name) (recap).md")
+            if (try? fm.moveItem(at: from, to: to)) != nil { outcome.recap = to }
+        }
     }
 
     /// The template's name, with " 2", " 3"... when another meeting already
     /// has a file by that name. The session's own files never count.
     func uniqueName(_ session: SessionInfo, values: [String: String], outcome: Outcome) -> String {
         let base = fileName.render(start: Self.context(session).start, values: values)
-        let own = Set([outcome.transcript, outcome.enhanced, outcome.recap].compactMap { $0?.standardizedFileURL.path })
+        let own = Set([outcome.enhanced, outcome.recap].compactMap { $0?.standardizedFileURL.path })
         func taken(_ name: String) -> Bool {
             [
-                transcriptDir(session).appendingPathComponent("\(name).md"),
                 enhancedDir(session).appendingPathComponent("\(name) (enhanced).md"),
                 recapDir(session).appendingPathComponent("\(name) (recap).md"),
             ].contains { url in
@@ -308,11 +326,6 @@ struct Processor: Sendable {
             n += 1
         }
         return name
-    }
-
-    /// File name fields from the last enhance, if any.
-    private func storedFields(_ session: SessionInfo) -> [String: String] {
-        (try? Self.readTranscript(Self.enhancedJSON(session.dir), id: session.id))?.fields ?? [:]
     }
 
     // Folders come from the settings rather than stored paths, so a moved
@@ -357,7 +370,7 @@ struct Processor: Sendable {
         SessionStore.workDir(session).appendingPathComponent("transcript.enhanced.json")
     }
 
-    private static func context(_ session: SessionInfo) -> TranscriptWriter.Context {
+    static func context(_ session: SessionInfo) -> TranscriptWriter.Context {
         let meta = (try? readMeta(session.dir)) ?? nil
         let capture = (try? SessionMeta.readInputs(from: session.dir))?.captureStatus
         return context(session, meta: meta, captureStatus: capture?.rawValue)
