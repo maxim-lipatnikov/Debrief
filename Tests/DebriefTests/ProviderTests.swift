@@ -83,4 +83,25 @@ import Testing
         #expect(HTTPModel.errorMessage(#"{"error":{"message":"invalid x-api-key"}}"#) == "invalid x-api-key")
         #expect(HTTPModel.errorMessage("Bad Gateway") == "Bad Gateway")
     }
+
+    @MainActor @Test func recentRecordingTitles() {
+        #expect(RecentRecordings.date("2026.12.03-0959") == "Dec 3, 09:59")
+        #expect(RecentRecordings.date("odd") == "odd")
+        var state = ProcessingState(status: .done, updated_at: "", transcript_path: nil)
+        state.fields = ["title": "Weekly Sync"]
+        let dir = URL(fileURLWithPath: "/tmp/2026.12.03-0959")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "✓ Dec 3, 09:59 · Weekly Sync")
+        state.status = .failed
+        state.step = "recap"
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "⚠ Dec 3, 09:59 · failed: recap")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: nil)) == "● Dec 3, 09:59 · new")
+    }
+
+    @MainActor @Test func redoItemsFollowEnabledSteps() {
+        func titles(_ e: Bool, _ r: Bool) -> [String] { RecentRecordings.redoItems(enhance: e, recap: r).map(\.1) }
+        #expect(titles(true, true) == ["Redo Transcript + Enhanced + Recap", "Redo Enhanced + Recap", "Redo Recap"])
+        #expect(titles(false, true) == ["Redo Transcript + Recap", "Redo Recap"])
+        #expect(titles(true, false) == ["Redo Transcript + Enhanced", "Redo Enhanced"])
+        #expect(titles(false, false) == ["Redo Transcript"])
+    }
 }

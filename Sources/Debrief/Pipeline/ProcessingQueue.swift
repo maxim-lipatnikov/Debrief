@@ -12,7 +12,7 @@ actor ProcessingQueue {
     }
 
     private let engine = SpeechEngine()
-    private var queue: [URL] = []
+    private var queue: [(dir: URL, plan: Plan)] = []
     private var draining = false
     private var lastFailure: String?
     private var statusHandler: (@Sendable (Status) -> Void)?
@@ -21,9 +21,11 @@ actor ProcessingQueue {
         statusHandler = handler
     }
 
-    func enqueue(_ sessionDir: URL) {
-        guard Config.transcription().enabled else { return }
-        if !queue.contains(sessionDir) { queue.append(sessionDir) }
+    /// A finished recording (`manual` false) is processed only when
+    /// transcription is on; a request from the menu always is.
+    func enqueue(_ sessionDir: URL, plan: Plan = .auto, manual: Bool = false) {
+        guard manual || Config.transcription().enabled else { return }
+        if !queue.contains(where: { $0.dir == sessionDir }) { queue.append((sessionDir, plan)) }
         drainIfIdle()
     }
 
@@ -32,8 +34,8 @@ actor ProcessingQueue {
         let pending = SessionStore.list(root: root).filter {
             $0.status == .new || ($0.status == .failed && $0.state?.error == "interrupted")
         }
-        for session in pending.reversed() where !queue.contains(session.dir) {
-            queue.append(session.dir)
+        for session in pending.reversed() where !queue.contains(where: { $0.dir == session.dir }) {
+            queue.append((session.dir, .auto))
         }
         if !pending.isEmpty { Log.info("resuming \(pending.count) unprocessed session(s)") }
         drainIfIdle()
@@ -48,13 +50,13 @@ actor ProcessingQueue {
 
     private func drain() async {
         while !queue.isEmpty {
-            let dir = queue.removeFirst()
+            let (dir, plan) = queue.removeFirst()
             let id = dir.lastPathComponent
             statusHandler?(.processing(session: id, queued: queue.count))
             let processor = Processor.configured(engine: engine)
             let session = SessionInfo(id: id, dir: dir, state: SessionStore.readState(dir))
             do {
-                let outcome = try await processor.process(session, plan: .auto)
+                let outcome = try await processor.process(session, plan: plan)
                 if let path = outcome.recap ?? outcome.enhanced ?? outcome.transcript {
                     Log.info("ready: \(path.path)")
                     let what = outcome.recap != nil ? "recap" : "transcript"
@@ -63,7 +65,7 @@ actor ProcessingQueue {
             } catch {
                 Log.error("\(id): processing failed: \(error)")
                 lastFailure = id
-                notifyUser(title: "Debrief: transcription failed", body: "\(id): \(error)")
+                notifyUser(title: "Debrief: processing failed", body: "\(id): \(error)")
             }
         }
         await engine.release()

@@ -93,7 +93,9 @@ A transcript looks like this:
 
 The first transcription downloads the speech models (about 600 MB) once.
 
-From the terminal:
+Everything below can also be done from the menu: each step's settings sit under its
+name, and **Recent Recordings** opens a meeting's files or processes it again. From the
+terminal:
 
 ```bash
 debrief list              # recent recordings and their status

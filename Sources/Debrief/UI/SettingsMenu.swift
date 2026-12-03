@@ -1,7 +1,7 @@
 import AppKit
 
-/// The settings part of the menu bar menu, laid out flat: each model step
-/// is a section whose header turns it on and off, with its settings
+/// The settings part of the menu bar menu, laid out flat: each pipeline
+/// step is a section whose header turns it on and off, with its settings
 /// indented right under it (greyed out while the step is off). Everything is
 /// read from and written to the config file, so the menu and `debrief config`
 /// always agree; `refresh` runs each time the menu opens.
@@ -11,49 +11,79 @@ final class SettingsMenu: NSObject {
     private struct Section {
         let key: String
         let header: NSMenuItem
-        let prompt: NSMenuItem
-        let model: NSMenuItem
+        /// Indented items greyed out while the step is off.
+        let settings: [NSMenuItem]
+        let model: NSMenuItem?
         let changeFolder: NSMenuItem
         let openFolder: NSMenuItem
-        var items: [NSMenuItem] { [header, prompt, model, changeFolder, openFolder] }
+        var items: [NSMenuItem] { [header] + settings + [openFolder, changeFolder] }
     }
 
-    /// Goes under Start Recording.
-    let openTranscripts: NSMenuItem
-    /// One group per model step, each to be framed by separators.
+    // Recording section, around Start Recording.
+    let recent = NSMenuItem(title: "Recent Recordings", action: nil, keyEquivalent: "")
+    let changeRecordings = NSMenuItem(title: "Change Recordings Folder…", action: nil, keyEquivalent: "")
+    let echo = NSMenuItem(title: "Echo Cancellation", action: nil, keyEquivalent: "")
+    /// One group per pipeline step, each to be framed by separators.
     var stepGroups: [[NSMenuItem]] { sections.map(\.items) }
-    /// File name and glossary: shared by both steps.
+    /// File name and glossary: shared by both model steps.
     let generalItems: [NSMenuItem]
     private let sections: [Section]
+    private let speakerName: NSMenuItem
+    private let separation: NSMenuItem
+
+    /// Set by the app: where recordings are, whether one is running, and how
+    /// to queue a recording for processing or restart the app.
+    var recordingsRoot: () -> URL = { Config.resolveRoot(cliOverride: nil) }
+    var isRecording: () -> Bool = { false }
+    var onProcess: ((URL, Plan) -> Void)?
+    var onRelaunch: (() -> Void)?
 
     override init() {
-        openTranscripts = NSMenuItem(title: "Open Transcripts Folder", action: nil, keyEquivalent: "")
-        sections = [("enhance", "Enhance Transcripts", "Open Enhanced Folder"), ("recap", "Recap Transcripts", "Open Recaps Folder")]
-            .map { key, title, open in
-                func item(_ title: String) -> NSMenuItem {
-                    let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                    item.representedObject = key
-                    item.indentationLevel = 1
-                    return item
-                }
-                let header = item(title)
-                header.indentationLevel = 0
-                return Section(
-                    key: key, header: header, prompt: item("Edit Prompt…"), model: item("Model"),
-                    changeFolder: item("Change Folder…"), openFolder: item(open))
-            }
+        func item(_ title: String, _ key: String, indent: Int = 1) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.representedObject = key
+            item.indentationLevel = indent
+            return item
+        }
+        speakerName = item("Your Speaker Name", "transcript")
+        separation = item("Speaker Separation…", "transcript")
+        var sections = [
+            Section(
+                key: "transcript", header: item("Transcribe Recordings", "transcript", indent: 0),
+                settings: [speakerName, separation], model: nil,
+                changeFolder: item("Change Folder…", "transcript"), openFolder: item("Open Folder", "transcript"))
+        ]
+        for (key, title) in [("enhance", "Enhance Transcripts"), ("recap", "Recap Transcripts")] {
+            let model = item("Model", key)
+            sections.append(
+                Section(
+                    key: key, header: item(title, key, indent: 0), settings: [item("Edit Prompt…", key), model],
+                    model: model, changeFolder: item("Change Folder…", key), openFolder: item("Open Folder", key)))
+        }
+        self.sections = sections
         generalItems = [
             NSMenuItem(title: "Edit File Name…", action: nil, keyEquivalent: ""),
             NSMenuItem(title: "Edit Glossary…", action: nil, keyEquivalent: ""),
+            NSMenuItem(title: "Open Glossary Folder", action: nil, keyEquivalent: ""),
         ]
         super.init()
-        let actions: [(NSMenuItem, Selector)] =
-            [(openTranscripts, #selector(openFolder)), (generalItems[0], #selector(editFileName)),
-             (generalItems[1], #selector(editGlossary))]
-            + sections.flatMap { s in
-                [(s.header, #selector(toggleStep)), (s.prompt, #selector(editPrompt)),
-                 (s.changeFolder, #selector(chooseFolder)), (s.openFolder, #selector(openFolder))]
-            }
+        recent.submenu = NSMenu()
+        echo.toolTip = "Turn on for calls on laptop speakers: removes the other side from your microphone track."
+        speakerName.toolTip = "How your own lines (the microphone track) are labeled in transcripts."
+        separation.toolTip = "How readily different voices are told apart."
+        var actions: [(NSMenuItem, Selector)] = [
+            (changeRecordings, #selector(chooseRecordingsFolder)), (echo, #selector(toggleEcho)),
+            (speakerName, #selector(editSpeakerName)), (separation, #selector(editSeparation)),
+            (generalItems[0], #selector(editFileName)), (generalItems[1], #selector(editGlossary)),
+            (generalItems[2], #selector(openGlossaryFolder)),
+        ]
+        for s in sections {
+            actions += [
+                (s.header, #selector(toggleStep)), (s.changeFolder, #selector(chooseFolder)),
+                (s.openFolder, #selector(openFolder)),
+            ]
+            if s.key != "transcript" { actions.append((s.settings[0], #selector(editPrompt))) }
+        }
         for (item, action) in actions {
             item.target = self
             item.action = action
@@ -64,20 +94,25 @@ final class SettingsMenu: NSObject {
     /// Re-read the config; call right before the menu opens.
     func refresh() {
         let file = Config.file
-        let transcripts = Self.dir("transcript", file: file)
-        openTranscripts.representedObject = transcripts
-        openTranscripts.toolTip = Self.tilde(transcripts)
+        echo.state = Config.micVoiceProcessing() ? .on : .off
+        changeRecordings.isEnabled = !isRecording()
+        changeRecordings.toolTip = Self.tilde(recordingsRoot())
+        speakerName.title = "Your Speaker Name: \(Config.name())…"
         for s in sections {
-            let enabled = file.bool("\(s.key).enabled") ?? false
+            let enabled = file.bool("\(s.key).enabled") ?? (s.key == "transcript")
             s.header.state = enabled ? .on : .off
-            for item in [s.prompt, s.model, s.changeFolder] { item.isEnabled = enabled }
-            s.model.title = "Model: " + Self.modelLabel(s.key, file: file)
-            s.model.submenu = modelMenu(s.key, file: file, enabled: enabled)
+            // A step that is off shows only its header, to turn it on.
+            for item in s.settings + [s.openFolder, s.changeFolder] { item.isHidden = !enabled }
+            if let model = s.model {
+                model.title = "Model: " + Self.modelLabel(s.key, file: file)
+                model.submenu = modelMenu(s.key, file: file, enabled: enabled)
+            }
             let dir = Self.dir(s.key, file: file)
             s.changeFolder.toolTip = Self.tilde(dir)
             s.openFolder.representedObject = dir
             s.openFolder.toolTip = Self.tilde(dir)
         }
+        recent.submenu = RecentRecordings.menu(root: recordingsRoot(), target: self)
     }
 
     private static func currentModel(_ key: String, file: ConfigFile) -> String {
@@ -88,7 +123,7 @@ final class SettingsMenu: NSObject {
     private static func modelLabel(_ key: String, file: ConfigFile) -> String {
         let spec = try? ModelSpec(parsing: currentModel(key, file: file))
         let name = spec.map { title($0, file: file) } ?? currentModel(key, file: file)
-        return file.string("\(key).effort").map { "\(name), \($0)" } ?? name
+        return file.string("\(key).effort").map { "\(name), \(effortTitle($0))" } ?? name
     }
 
     /// A model as the menu shows it: "Opus", "Codex", "deepseek-chat".
@@ -170,6 +205,77 @@ final class SettingsMenu: NSObject {
         set("\(key).enabled", sender.state == .on ? "false" : "true")
     }
 
+    @objc private func toggleEcho(_ sender: NSMenuItem) {
+        set("mic_voice_processing", sender.state == .on ? "false" : "true")
+    }
+
+    @objc private func editSpeakerName() {
+        let result = TextFieldAlert.run(
+            title: "Your Speaker Name",
+            hint: "How your own lines (the microphone track) are labeled in transcripts, e.g. \"Alex: Let's start\". "
+                + "The other side of the call is told apart by voice.",
+            value: Config.name(), placeholder: "Me")
+        switch result {
+        case .save(let value) where !value.isEmpty: set("name", value)
+        case .save, .reset: perform { try Config.file.unset("name") }
+        case .cancel: break
+        }
+    }
+
+    @objc private func editSeparation() {
+        let current = Config.transcription().diarizationThreshold
+        let result = TextFieldAlert.run(
+            title: "Speaker Separation",
+            hint: """
+                A number between 0 and 1; the default is 0.6.
+                Raise it (e.g. 0.7) if one person is split into several speakers.
+                Lower it (e.g. 0.5) if different people are merged into one.
+                Applies to new transcripts; use Recent Recordings ▸ Process Again for old ones.
+                """,
+            value: String(current), placeholder: "0.6")
+        switch result {
+        case .save(let raw):
+            guard let v = Double(raw.replacingOccurrences(of: ",", with: ".")), v > 0, v < 1 else {
+                notifyUser(title: "Debrief: speaker separation", body: "Enter a number between 0 and 1, e.g. 0.6.")
+                return
+            }
+            set("transcript.diarization_threshold", String(v))
+        case .reset: perform { try Config.file.unset("transcript.diarization_threshold") }
+        case .cancel: break
+        }
+    }
+
+    /// The app reads the recordings folder once at launch, so it restarts.
+    @objc private func chooseRecordingsFolder() {
+        guard !isRecording() else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = recordingsRoot()
+        panel.prompt = "Choose"
+        panel.message = "Folder for recordings (audio). Debrief restarts to use it."
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url, url.standardizedFileURL != recordingsRoot().standardizedFileURL
+        else { return }
+        set("recordings_dir", (url.path as NSString).abbreviatingWithTildeInPath)
+        onRelaunch?()
+    }
+
+    @objc func processRecording(_ sender: NSMenuItem) {
+        guard let job = sender.representedObject as? RecentRecordings.Job else { return }
+        for dir in job.dirs { onProcess?(dir, job.plan) }
+    }
+
+    @objc func openFile(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func openGlossaryFolder() {
+        perform { NSWorkspace.shared.activateFileViewerSelecting([try Glossary.ensureFile()]) }
+    }
+
     static func effortTitle(_ effort: String) -> String {
         effort == "xhigh" ? "Extra High" : effort.capitalized
     }
@@ -231,50 +337,35 @@ final class SettingsMenu: NSObject {
         panel.canCreateDirectories = true
         panel.directoryURL = Self.dir(key, file: Config.file)
         panel.prompt = "Choose"
-        panel.message = key == "enhance" ? "Folder for enhanced transcripts" : "Folder for recaps"
+        panel.message = ["transcript": "Folder for transcripts", "enhance": "Folder for enhanced transcripts"][key]
+            ?? "Folder for recaps"
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         set("\(key).dir", (url.path as NSString).abbreviatingWithTildeInPath)
     }
 
-    @objc private func openFolder(_ sender: NSMenuItem) {
+    @objc func openFolder(_ sender: NSMenuItem) {
         guard let dir = sender.representedObject as? URL else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
     }
 
     @objc private func editFileName() {
-        let alert = NSAlert()
-        alert.messageText = "File Name"
-        alert.informativeText = """
-            Name of enhanced transcripts and recaps. {date} and {time} come from the recording; \
-            any other {field}, such as {title} or {participants}, is filled by the model.
+        let result = TextFieldAlert.run(
+            title: "File Name",
+            hint: """
+                Name of enhanced transcripts and recaps. {date} and {time} come from the recording; \
+                any other {field}, such as {title} or {participants}, is filled by the model.
 
-            Example: {date} {time} {title} → 2026-12-03 09-59 Release planning
+                Example: {date} {time} {title} → 2026-12-03 09-59 Release planning
 
-            Raw transcripts are always named {date} {time}.
-            """
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.stringValue = Config.fileName().template
-        field.placeholderString = FileName.defaultTemplate
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Reset to Default")
-        alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            let value = field.stringValue.trimmingCharacters(in: .whitespaces)
-            if value.isEmpty || value == FileName.defaultTemplate {
-                perform { try Config.file.unset("file_name") }
-            } else {
-                set("file_name", value)
-            }
-        case .alertThirdButtonReturn:
-            perform { try Config.file.unset("file_name") }
-        default:
-            break
+                Raw transcripts are always named {date} {time}.
+                """,
+            value: Config.fileName().template, placeholder: FileName.defaultTemplate)
+        switch result {
+        case .save(let value) where !value.isEmpty && value != FileName.defaultTemplate: set("file_name", value)
+        case .save, .reset: perform { try Config.file.unset("file_name") }
+        case .cancel: break
         }
     }
 

@@ -120,6 +120,12 @@ final class AppController {
         menuBar.onQuit = { [weak self] in self?.shutdown() }
         menuBar.update(.idle)
         menuBar.updateLaunchAtLogin(LaunchAtLogin.state)
+        menuBar.settings.recordingsRoot = { [root] in root }
+        menuBar.settings.isRecording = { [weak self] in self?.session != nil }
+        menuBar.settings.onProcess = { [weak self] dir, plan in
+            Task { [processing = self?.processing] in await processing?.enqueue(dir, plan: plan, manual: true) }
+        }
+        menuBar.settings.onRelaunch = { [weak self] in self?.relaunch() }
 
         Task { [processing, root] in
             await processing.setStatusHandler { status in
@@ -213,9 +219,9 @@ final class AppController {
             menuBar.updateProcessing(nil)
         case .processing(let id, let queued):
             menuBar.updateProcessing(
-                queued > 0 ? "transcribing \(id) · \(queued) queued" : "transcribing \(id)")
+                queued > 0 ? "processing \(id) · \(queued) queued" : "processing \(id)")
         case .failed(let id):
-            menuBar.updateProcessing("transcription failed · \(id)")
+            menuBar.updateProcessing("processing failed · \(id)")
         }
     }
 
@@ -233,6 +239,20 @@ final class AppController {
             display = .degraded(track: kind.label, elapsed: elapsed)
         }
         menuBar.update(display, signalWarning: captureStatus.signalWarning)
+    }
+
+    /// Start a fresh copy of the app once this one has quit.
+    private func relaunch() {
+        let bundle = Bundle.main.bundlePath
+        guard bundle.hasSuffix(".app") else {
+            notifyUser(title: "Debrief", body: "Restart Debrief to use the new recordings folder.")
+            return
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "sleep 1; open \"$1\"", "sh", bundle]
+        try? process.run()
+        shutdown()
     }
 
     private func openFolder() {

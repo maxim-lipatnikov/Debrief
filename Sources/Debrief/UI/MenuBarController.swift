@@ -22,7 +22,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let processingLabel: NSMenuItem
     private let launchAtLoginItem: NSMenuItem
     private let toggleItem: NSMenuItem
-    private let settings = SettingsMenu()
+    let settings = SettingsMenu()
 
     var onToggle: (() -> Void)?
     var onOpenFolder: (() -> Void)?
@@ -57,6 +57,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             keyEquivalent: "r"
         )
         menu.addItem(toggleItem)
+        menu.addItem(settings.recent)
 
         let openFolder = NSMenuItem(
             title: "Open Recordings Folder",
@@ -64,7 +65,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             keyEquivalent: "o"
         )
         menu.addItem(openFolder)
-        menu.addItem(settings.openTranscripts)
+        menu.addItem(settings.changeRecordings)
+        menu.addItem(settings.echo)
 
         for group in settings.stepGroups {
             menu.addItem(.separator())
