@@ -4,8 +4,8 @@ A tiny menu bar app for macOS that records your meetings and turns them into
 speaker-labeled transcripts, entirely on your Mac. No bot joins the call, and audio
 never leaves your computer.
 
-> **Status:** early. Recording and on-device transcription work today; optional LLM
-> clean-up and summaries are in progress.
+> **Status:** early. Recording, on-device transcription and optional LLM clean-up work
+> today; summaries are in progress.
 
 ## Features
 
@@ -21,6 +21,12 @@ never leaves your computer.
   hour of audio takes about a minute.
 - Markdown transcripts with front matter and timestamps, ready for Obsidian or any
   notes folder.
+- Optional clean-up by a language model you already use (Claude through the `claude`
+  CLI and your subscription): turns the raw recognition into readable text — fixes
+  misheard words and terms from your glossary, broken sentences and punctuation,
+  removes filler sounds, joins one speaker's lines into paragraphs and names the
+  speakers. Only text is sent, never audio, and the raw
+  transcript is always kept next to the enhanced one.
 - Launch at login.
 
 ## Requirements
@@ -68,8 +74,9 @@ From the terminal:
 ```bash
 debrief list              # recent recordings and their status
 debrief process           # transcribe the latest recording (or: debrief process 0959)
-debrief process --force   # transcribe it again
-debrief pending           # transcribe everything that is new or failed
+debrief process --force   # redo every enabled step
+debrief process 0959 --only enhance   # run one step: transcribe or enhance
+debrief pending           # finish everything that is new or failed
 debrief doctor            # check permissions, folders and models
 ```
 
@@ -84,6 +91,33 @@ debrief config set transcript.dir "~/Notes/Meetings"
 debrief config unset transcript.dir         # back to the default
 ```
 
+### Enhanced transcripts
+
+Turn it on and give the model a glossary:
+
+```bash
+debrief config set enhance.enabled true
+debrief config set enhance.model claude-cli:sonnet   # backend:model
+```
+
+The glossary is a plain Markdown file (`~/.config/debrief/glossary.md` by default)
+that the model reads as context. Write it the way you would brief a new colleague:
+
+```markdown
+## People
+- Sam Lee: product manager
+- Priya: data engineer
+
+## Terms
+- Atlas: our internal reporting tool
+- "get hub" -> GitHub
+```
+
+The enhanced copy is saved as `<transcript> (enhanced).md` next to the transcript, or
+in `enhance.dir`. Paragraphs the model shortened by half, dropped or padded keep their
+original text. `claude-cli:opus` edits noticeably better than `sonnet`, at a higher
+cost against your plan's limits.
+
 | Setting | Default | What it does |
 |---|---|---|
 | `name` | `Me` | How your own lines (the microphone track) are labeled. |
@@ -93,6 +127,11 @@ debrief config unset transcript.dir         # back to the default
 | `transcript.enabled` | `true` | Transcribe automatically when a recording stops. |
 | `transcript.dir` | the recording's folder | Folder for transcripts, named `YYYY-MM-DD HH-mm.md`. |
 | `transcript.diarization_threshold` | `0.6` | Speaker separation: raise it if one person is split into several speakers, lower it if different people are merged. |
+| `enhance.enabled` | `false` | After each transcript, let a language model fix terms, names and punctuation. |
+| `enhance.model` | `claude-cli:sonnet` | Model as `backend:model`. Backends: `claude-cli` (needs Claude Code, signed in). |
+| `enhance.effort` | the model's default | Reasoning effort: `low`, `medium`, `high`, `xhigh`, `max`. |
+| `enhance.glossary` | `~/.config/debrief/glossary.md` | Markdown with people, roles and terms. Used if it exists. |
+| `enhance.dir` | next to the transcript | Folder for enhanced transcripts. |
 
 ## Credits
 

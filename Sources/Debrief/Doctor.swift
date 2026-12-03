@@ -20,6 +20,7 @@ enum DoctorReport {
             checkSystemAudio(),
             checkRecordingsRoot(recordingsRoot),
             checkSpeechModels(),
+            checkEnhance(),
         ]
     }
 
@@ -88,6 +89,29 @@ enum DoctorReport {
             status: .warn("speech models not downloaded yet (~600 MB)"),
             remediation: "they download on first transcription; run `debrief process` once while online"
         )
+    }
+
+    /// The model for enhancing must be reachable before a meeting ends.
+    static func checkEnhance() -> Check {
+        let e = Config.enhancement()
+        guard e.enabled else {
+            return Check(name: "enhance", status: .warn("off"), remediation: "debrief config set enhance.enabled true")
+        }
+        if let missing = e.missingGlossary {
+            return Check(
+                name: "enhance", status: .fail("glossary \(missing.path) does not exist"),
+                remediation: "create it, or `debrief config unset enhance.glossary`")
+        }
+        do {
+            let spec = try ModelSpec(parsing: e.model)
+            _ = try LLM.backend(for: spec, effort: e.effort)
+            let glossary = e.glossary.map { $0.lastPathComponent } ?? "no glossary"
+            return Check(name: "enhance (\(spec), \(glossary))", status: .ok, remediation: nil)
+        } catch {
+            return Check(
+                name: "enhance", status: .fail("\(error)"),
+                remediation: "debrief config set enhance.model claude-cli:sonnet")
+        }
     }
 
     static func print(_ checks: [Check]) {

@@ -46,7 +46,26 @@ enum Config {
             key: "transcript.diarization_threshold", kind: .number, defaultValue: "0.6",
             unsetMeaning: nil,
             help: "Speaker separation: raise if one person is split in two, lower if people merge."),
+        Setting(
+            key: "enhance.enabled", kind: .bool, defaultValue: "false", unsetMeaning: nil,
+            help: "After each transcript, let a language model fix terms, names and punctuation."),
+        Setting(
+            key: "enhance.model", kind: .text, defaultValue: "claude-cli:sonnet", unsetMeaning: nil,
+            help: "Model for enhancing, as backend:model. Backends: claude-cli (your Claude subscription)."),
+        Setting(
+            key: "enhance.effort", kind: .text, defaultValue: nil,
+            unsetMeaning: "the model's default",
+            help: "Reasoning effort: low, medium, high, xhigh or max. More is slower and uses more of your limits."),
+        Setting(
+            key: "enhance.glossary", kind: .path, defaultValue: defaultGlossary, unsetMeaning: nil,
+            help: "Markdown file with people, roles and terms the model should know. Used if it exists."),
+        Setting(
+            key: "enhance.dir", kind: .path, defaultValue: nil,
+            unsetMeaning: "next to the transcript",
+            help: "Folder for enhanced transcripts, named like the transcript plus \" (enhanced)\"."),
     ]
+
+    static let defaultGlossary = "~/.config/debrief/glossary.md"
 
     static func setting(_ key: String) -> Setting? {
         settings.first { $0.key == key }
@@ -88,6 +107,36 @@ enum Config {
         return t
     }
 
+    /// Settings for the LLM-enhanced transcript (layer 2).
+    struct Enhancement: Sendable {
+        var enabled = false
+        var model = "claude-cli:sonnet"
+        var effort: String?
+        /// The glossary file, if one exists at the configured or default path.
+        var glossary: URL?
+        /// Set when the user configured a glossary path that does not exist.
+        var missingGlossary: URL?
+        /// Where enhanced Markdown goes; nil means next to the transcript.
+        var outputDir: URL?
+    }
+
+    static func enhancement() -> Enhancement {
+        let f = file
+        var e = Enhancement()
+        if let v = f.bool("enhance.enabled") { e.enabled = v }
+        if let v = f.string("enhance.model") { e.model = v }
+        e.effort = f.string("enhance.effort")
+        let configured = f.string("enhance.glossary")
+        let glossary = expandFile(configured ?? defaultGlossary)
+        if FileManager.default.fileExists(atPath: glossary.path) {
+            e.glossary = glossary
+        } else if configured != nil {
+            e.missingGlossary = glossary
+        }
+        e.outputDir = f.string("enhance.dir").map(expand)
+        return e
+    }
+
     static let defaultRoot = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Recordings", isDirectory: true)
 
@@ -99,6 +148,10 @@ enum Config {
 
     static func expand(_ path: String) -> URL {
         URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+    }
+
+    static func expandFile(_ path: String) -> URL {
+        URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: false)
     }
 }
 

@@ -17,6 +17,16 @@ struct ProcessingState: Codable, Equatable, Sendable {
     var updated_at: String
     var pid: Int32?
     var transcript_path: String?
+    var enhanced_path: String? = nil
+    /// Pipeline steps that finished, in order (see `Step`).
+    var completed: [String]? = nil
+
+    /// Steps that finished. States written before steps were tracked only
+    /// knew about the transcript.
+    var completedSteps: [Step] {
+        if let completed { return completed.compactMap(Step.init(rawValue:)) }
+        return status == .done && transcript_path != nil ? [.transcribe] : []
+    }
 }
 
 /// A recorded session folder plus its processing state.

@@ -31,6 +31,8 @@ struct Transcript: Codable, Equatable, Sendable {
     let asr_model: String
     let speakers: [String: String]
     let utterances: [Utterance]
+    /// Set on the enhanced copy (layer 2): the model that corrected it.
+    var enhanced_by: String? = nil
 }
 
 /// Pure transcript assembly: speaker assignment, echo removal, grouping.

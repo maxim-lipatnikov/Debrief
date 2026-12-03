@@ -37,7 +37,7 @@ struct ListCommand: ParsableCommand {
             var line = "\(s.id)  \(s.status.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0))"
             switch s.status {
             case .done:
-                if let path = s.state?.transcript_path { line += " \(path)" }
+                if let path = s.state?.enhanced_path ?? s.state?.transcript_path { line += " \(path)" }
             case .failed, .processing:
                 if let step = s.state?.step { line += " step: \(step)" }
                 if let error = s.state?.error { line += " · \(error)" }
@@ -49,10 +49,22 @@ struct ListCommand: ParsableCommand {
     }
 }
 
+extension Step: ExpressibleByArgument {}
+
 struct ProcessCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "process",
-        abstract: "Transcribe a recording (default: the latest one)."
+        abstract: "Run the pipeline for a recording (default: the latest one).",
+        discussion: """
+            Steps: transcribe (local speech recognition), then enhance (language \
+            model cleanup, if enabled). Without options, runs whatever has not \
+            finished yet.
+
+            Examples:
+              debrief process                       latest recording
+              debrief process 0959 --force          redo every enabled step
+              debrief process 0959 --only enhance   just the enhance step
+            """
     )
 
     @Option(name: .long, help: "Recordings root directory (overrides the config file).")
@@ -61,27 +73,55 @@ struct ProcessCommand: ParsableCommand {
     @Argument(help: "Recording id or a unique suffix of it, e.g. 0959, or \"latest\".")
     var session = "latest"
 
-    @Flag(name: .long, help: "Redo a recording that is already done.")
+    @Option(name: .long, help: "Run only this step: transcribe or enhance.")
+    var only: Step?
+
+    @Option(name: .long, help: "Run this step and the enabled steps after it.")
+    var from: Step?
+
+    @Flag(name: .long, help: "Redo every enabled step, even finished ones.")
     var force = false
+
+    func validate() throws {
+        if [only != nil, from != nil, force].filter({ $0 }).count > 1 {
+            throw ValidationError("use only one of --only, --from and --force")
+        }
+    }
+
+    var plan: Plan {
+        if let only { return .only(only) }
+        if let from { return .from(from) }
+        return force ? .force : .auto
+    }
 
     func run() throws {
         let target = try SessionStore.resolve(session, root: Config.resolveRoot(cliOverride: out))
-        let force = force
+        let plan = plan
         try runBlocking {
             let engine = SpeechEngine()
-            let processor = Processor(engine: engine, settings: Config.transcription())
+            let processor = Processor(
+                engine: engine, settings: Config.transcription(), enhancement: Config.enhancement())
             print("processing \(target.id) ...")
-            let path = try await processor.process(target, force: force)
+            let outcome = try await processor.process(target, plan: plan)
             await engine.release()
-            print("✓ \(path.path)")
+            printOutcome(outcome)
         }
+    }
+}
+
+func printOutcome(_ outcome: Processor.Outcome) {
+    if outcome.ran.isEmpty { print("already done (use --force to redo)") }
+    if let path = outcome.transcript { print("✓ transcript: \(path.path)") }
+    if let path = outcome.enhanced {
+        let note = outcome.keptOriginal > 0 ? " (\(outcome.keptOriginal) line(s) left as recognized)" : ""
+        print("✓ enhanced:   \(path.path)\(note)")
     }
 }
 
 struct PendingCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "pending",
-        abstract: "Transcribe every recording that is new or failed."
+        abstract: "Finish every recording that is new or failed."
     )
 
     @Option(name: .long, help: "Recordings root directory (overrides the config file).")
@@ -98,13 +138,13 @@ struct PendingCommand: ParsableCommand {
         let sessions = Array(todo)
         try runBlocking {
             let engine = SpeechEngine()
-            let processor = Processor(engine: engine, settings: Config.transcription())
+            let processor = Processor(
+                engine: engine, settings: Config.transcription(), enhancement: Config.enhancement())
             var failed = 0
             for session in sessions {
                 print("processing \(session.id) ...")
                 do {
-                    let path = try await processor.process(session, force: true)
-                    print("✓ \(path.path)")
+                    printOutcome(try await processor.process(session, plan: .auto))
                 } catch {
                     failed += 1
                     print("✗ \(session.id): \(error)")

@@ -29,6 +29,9 @@ enum TranscriptWriter {
             "recording: \(yamlString(context.sessionDir.path))",
             "asr: \(transcript.asr_model)",
         ]
+        if let model = transcript.enhanced_by {
+            lines.append("enhanced: \(model)")
+        }
         if let status = context.captureStatus, status != "complete" {
             lines.append("capture: \(status)")
         }
