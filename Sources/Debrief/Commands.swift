@@ -69,7 +69,7 @@ struct ProcessCommand: ParsableCommand {
             """
     )
 
-    @Option(name: .long, help: "Recordings root directory (overrides the config file).")
+    @Option(name: .long, help: "Another recordings root, e.g. test data; outputs then stay in each recording's folder.")
     var out: String?
 
     @Argument(help: "Recording id or a unique suffix of it, e.g. 0959, or \"latest\".")
@@ -101,7 +101,7 @@ struct ProcessCommand: ParsableCommand {
         let plan = plan
         try runBlocking {
             let engine = SpeechEngine()
-            let processor = Processor.configured(engine: engine)
+            let processor = Processor.configured(engine: engine, inRecordingFolders: out != nil)
             print("processing \(target.id) ...")
             let outcome = try await processor.process(target, plan: plan)
             await engine.release()
@@ -126,7 +126,7 @@ struct PendingCommand: ParsableCommand {
         abstract: "Finish every recording that is new or failed."
     )
 
-    @Option(name: .long, help: "Recordings root directory (overrides the config file).")
+    @Option(name: .long, help: "Another recordings root, e.g. test data; outputs then stay in each recording's folder.")
     var out: String?
 
     func run() throws {
@@ -140,7 +140,7 @@ struct PendingCommand: ParsableCommand {
         let sessions = Array(todo)
         try runBlocking {
             let engine = SpeechEngine()
-            let processor = Processor.configured(engine: engine)
+            let processor = Processor.configured(engine: engine, inRecordingFolders: out != nil)
             var failed = 0
             for session in sessions {
                 print("processing \(session.id) ...")

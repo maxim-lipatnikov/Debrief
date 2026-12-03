@@ -52,13 +52,20 @@ the **Microphone** and **System Audio Recording**.
 ## Usage
 
 Click the menu bar icon → **Start recording**. When you are done → **Stop recording**.
-Each session is saved to `~/Recordings/<yyyy.MM.dd-HHmm>/`:
+The audio of each session is saved to `~/Recordings/<yyyy.MM.dd-HHmm>/`:
 
 ```
 mic.caf       your microphone
 system.caf    everything your Mac plays (the other side of the call)
 meta.json     timing, track segments and capture health
-transcript.md the transcript (unless an output folder is configured)
+```
+
+The text goes to `~/Documents/Debrief/`, one folder per step, each configurable:
+
+```
+Transcripts/  2026-12-03 09-59.md
+Enhanced/     2026-12-03 09-59 (enhanced).md
+Recaps/       2026-12-03 09-59 (recap).md
 ```
 
 A transcript looks like this:
@@ -129,9 +136,7 @@ debrief config prompt enhance --reset    # back to the default
 debrief config prompt recap              # the same for the recap
 ```
 
-The enhanced copy is saved as `<transcript> (enhanced).md` and the recap as
-`<transcript> (recap).md`, next to the transcript or in `enhance.dir` / `recap.dir`. The
-recap is written from the enhanced transcript when there is one. Paragraphs the model shortened by half, dropped or padded keep their
+The recap is written from the enhanced transcript when there is one. Paragraphs the model shortened by half, dropped or padded keep their
 original text. `claude-cli:opus` edits noticeably better than `sonnet`, at a higher
 cost against your plan's limits.
 
@@ -142,16 +147,16 @@ cost against your plan's limits.
 | `launch_at_login` | `false` | Start Debrief when you log in. |
 | `mic_voice_processing` | `false` | Apple echo cancellation on the microphone. Turn it on if you take calls on laptop speakers; otherwise the other side leaks into your microphone track. |
 | `transcript.enabled` | `true` | Transcribe automatically when a recording stops. |
-| `transcript.dir` | the recording's folder | Folder for transcripts, named `YYYY-MM-DD HH-mm.md`. |
+| `transcript.dir` | `~/Documents/Debrief/Transcripts` | Folder for transcripts, named `YYYY-MM-DD HH-mm.md`. |
 | `transcript.diarization_threshold` | `0.6` | Speaker separation: raise it if one person is split into several speakers, lower it if different people are merged. |
 | `enhance.enabled` | `false` | After each transcript, let a language model fix terms, names and punctuation. |
 | `enhance.model` | `claude-cli:sonnet` | Model as `backend:model`. Backends: `claude-cli` (needs Claude Code, signed in). |
 | `enhance.effort` | the model's default | Reasoning effort: `low`, `medium`, `high`, `xhigh`, `max`. |
-| `enhance.dir` | next to the transcript | Folder for enhanced transcripts. |
+| `enhance.dir` | `~/Documents/Debrief/Enhanced` | Folder for enhanced transcripts. |
 | `recap.enabled` | `false` | After the transcript, write a short recap of the meeting. |
 | `recap.model` | `claude-cli:sonnet` | Model for the recap, as `backend:model`. |
 | `recap.effort` | the model's default | Reasoning effort for the recap. |
-| `recap.dir` | next to the transcript | Folder for recaps. |
+| `recap.dir` | `~/Documents/Debrief/Recaps` | Folder for recaps. |
 | `glossary` | `~/.config/debrief/glossary.md` | Markdown with people, roles and terms, used by both steps if it exists. |
 
 ## Credits

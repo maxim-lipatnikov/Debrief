@@ -42,16 +42,25 @@ extension Step {
 /// resumes from the step that did not finish.
 struct Processor: Sendable {
     let engine: SpeechEngine
-    let settings: Config.Transcription
+    var settings: Config.Transcription
     var enhancement = Config.LLMStep()
     var recapping = Config.LLMStep()
     var glossary = Config.Glossary.none
 
-    /// A processor with the current settings from the config file.
-    static func configured(engine: SpeechEngine) -> Processor {
-        Processor(
+    /// A processor with the current settings from the config file. With
+    /// `inRecordingFolders`, every output stays inside its recording's
+    /// folder instead of the configured folders (runs against another
+    /// recordings root, such as test fixtures).
+    static func configured(engine: SpeechEngine, inRecordingFolders: Bool = false) -> Processor {
+        var p = Processor(
             engine: engine, settings: Config.transcription(), enhancement: Config.enhancement(),
             recapping: Config.recap(), glossary: Config.glossary())
+        if inRecordingFolders {
+            p.settings.outputDir = nil
+            p.enhancement.outputDir = nil
+            p.recapping.outputDir = nil
+        }
+        return p
     }
 
     struct Outcome: Sendable {

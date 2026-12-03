@@ -39,8 +39,8 @@ enum Config {
             key: "transcript.enabled", kind: .bool, defaultValue: "true", unsetMeaning: nil,
             help: "Transcribe automatically when a recording stops."),
         Setting(
-            key: "transcript.dir", kind: .path, defaultValue: nil,
-            unsetMeaning: "the recording's folder",
+            key: "transcript.dir", kind: .path, defaultValue: "~/Documents/Debrief/Transcripts",
+            unsetMeaning: nil,
             help: "Folder for transcripts, named YYYY-MM-DD HH-mm.md."),
         Setting(
             key: "transcript.diarization_threshold", kind: .number, defaultValue: "0.6",
@@ -57,8 +57,8 @@ enum Config {
             unsetMeaning: "the model's default",
             help: "Reasoning effort: low, medium, high, xhigh or max. More is slower and uses more of your limits."),
         Setting(
-            key: "enhance.dir", kind: .path, defaultValue: nil,
-            unsetMeaning: "next to the transcript",
+            key: "enhance.dir", kind: .path, defaultValue: "~/Documents/Debrief/Enhanced",
+            unsetMeaning: nil,
             help: "Folder for enhanced transcripts, named like the transcript plus \" (enhanced)\"."),
         Setting(
             key: "recap.enabled", kind: .bool, defaultValue: "false", unsetMeaning: nil,
@@ -71,8 +71,8 @@ enum Config {
             unsetMeaning: "the model's default",
             help: "Reasoning effort for the recap: low, medium, high, xhigh or max."),
         Setting(
-            key: "recap.dir", kind: .path, defaultValue: nil,
-            unsetMeaning: "next to the transcript",
+            key: "recap.dir", kind: .path, defaultValue: "~/Documents/Debrief/Recaps",
+            unsetMeaning: nil,
             help: "Folder for recaps, named like the transcript plus \" (recap)\"."),
         Setting(
             key: "glossary", kind: .path, defaultValue: defaultGlossary, unsetMeaning: nil,
@@ -105,7 +105,8 @@ enum Config {
     /// Settings for the local transcript (layer 1).
     struct Transcription: Sendable {
         var enabled = true
-        /// Where transcript Markdown goes; nil means the session folder.
+        /// Where transcript Markdown goes; nil means the session folder
+        /// (only for runs against another recordings root, e.g. test fixtures).
         var outputDir: URL?
         var meLabel = "Me"
         var diarizationThreshold = 0.6
@@ -115,7 +116,7 @@ enum Config {
         let f = file
         var t = Transcription()
         if let v = f.bool("transcript.enabled") { t.enabled = v }
-        t.outputDir = f.string("transcript.dir").map(expand)
+        t.outputDir = expand(f.string("transcript.dir") ?? setting("transcript.dir")!.defaultValue!)
         t.meLabel = f.string("name") ?? t.meLabel
         if let v = f.number("transcript.diarization_threshold") { t.diarizationThreshold = v }
         return t
@@ -145,7 +146,7 @@ enum Config {
         if let v = f.bool("\(key).enabled") { step.enabled = v }
         if let v = f.string("\(key).model") { step.model = v }
         step.effort = f.string("\(key).effort")
-        step.outputDir = f.string("\(key).dir").map(expand)
+        step.outputDir = expand(f.string("\(key).dir") ?? setting("\(key).dir")!.defaultValue!)
         return step
     }
 
