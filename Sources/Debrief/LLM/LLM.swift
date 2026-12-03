@@ -84,15 +84,15 @@ enum LLM {
             guard let raw = provider.baseURL, let base = URL(string: raw) else {
                 throw LLMError.failed("\(provider.id) has no base_url")
             }
-            let key = Keychain.apiKey(for: provider.id)
-            if provider.needsKey, key == nil {
+            let key = provider.needsKey ? provider.id : nil
+            if let key, !Keychain.hasAPIKey(for: key) {
                 throw LLMError.notInstalled(
                     "API key for \(provider.id) (debrief config provider key \(provider.id))")
             }
             if provider.kind == .anthropic {
-                return AnthropicAPI(baseURL: base, key: key ?? "", model: model, effort: effort)
+                return AnthropicAPI(baseURL: base, keyName: key, model: model, effort: effort)
             }
-            return OpenAICompatibleAPI(baseURL: base, key: key, model: model, effort: effort)
+            return OpenAICompatibleAPI(baseURL: base, keyName: key, model: model, effort: effort)
         }
     }
 }

@@ -43,6 +43,15 @@ enum HTTPModel {
         }
     }
 
+    /// The provider's key from the Keychain, read right before a request.
+    static func key(_ name: String?) throws -> String? {
+        guard let name else { return nil }
+        guard let key = Keychain.apiKey(for: name) else {
+            throw LLMError.notInstalled("API key for \(name) (debrief config provider key \(name))")
+        }
+        return key
+    }
+
     /// The `message` inside a JSON error body, or the body itself.
     static func errorMessage(_ body: String) -> String {
         if let data = body.data(using: .utf8),
@@ -58,7 +67,8 @@ enum HTTPModel {
 /// The Anthropic Messages API.
 struct AnthropicAPI: LLMBackend {
     let baseURL: URL
-    let key: String
+    /// Keychain name of the key (the provider id).
+    let keyName: String?
     let model: String
     let effort: String?
 
@@ -71,7 +81,7 @@ struct AnthropicAPI: LLMBackend {
 
     func complete(system: String, prompt: String) async throws -> String {
         var request = URLRequest(url: baseURL.appendingPathComponent("messages"))
-        request.setValue(key, forHTTPHeaderField: "x-api-key")
+        request.setValue(try HTTPModel.key(keyName) ?? "", forHTTPHeaderField: "x-api-key")
         request.setValue(Self.version, forHTTPHeaderField: "anthropic-version")
         let body = Self.body(model: model, effort: effort, system: system, prompt: prompt)
         if body["fallbacks"] != nil {
@@ -114,13 +124,14 @@ struct AnthropicAPI: LLMBackend {
 /// OpenRouter, DeepSeek, Mistral, Groq, and local servers such as Ollama.
 struct OpenAICompatibleAPI: LLMBackend {
     let baseURL: URL
-    let key: String?
+    /// Keychain name of the key; nil for servers that need none.
+    let keyName: String?
     let model: String
     let effort: String?
 
     func complete(system: String, prompt: String) async throws -> String {
         var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"))
-        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "authorization") }
+        if let key = try HTTPModel.key(keyName) { request.setValue("Bearer \(key)", forHTTPHeaderField: "authorization") }
         var text = ""
         var finish: String?
         try await HTTPModel.stream(request, body: Self.body(model: model, effort: effort, system: system, prompt: prompt)) {

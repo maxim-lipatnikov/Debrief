@@ -27,6 +27,32 @@ struct Run: ParsableCommand {
         try MainActor.assumeIsolated { try runMain() }
     }
 
+    /// A menu bar app has no visible main menu, but text fields get ⌘V, ⌘C,
+    /// ⌘X, ⌘A and ⌘Z only through the Edit menu's key equivalents.
+    @MainActor
+    static func editMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        let items: [(String, Selector, String, NSEvent.ModifierFlags)] = [
+            ("Undo", Selector(("undo:")), "z", .command),
+            ("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            ("Cut", #selector(NSText.cut(_:)), "x", .command),
+            ("Copy", #selector(NSText.copy(_:)), "c", .command),
+            ("Paste", #selector(NSText.paste(_:)), "v", .command),
+            ("Select All", #selector(NSText.selectAll(_:)), "a", .command),
+        ]
+        for (title, action, key, modifiers) in items {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            edit.addItem(item)
+        }
+        let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        editItem.submenu = edit
+        let main = NSMenu()
+        main.addItem(NSMenuItem(title: "Debrief", action: nil, keyEquivalent: ""))
+        main.addItem(editItem)
+        return main
+    }
+
     @MainActor
     private func runMain() throws {
         let root = Config.resolveRoot(cliOverride: out)
@@ -44,6 +70,7 @@ struct Run: ParsableCommand {
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
+        app.mainMenu = Self.editMenu()
 
         let controller = AppController(root: root)
 

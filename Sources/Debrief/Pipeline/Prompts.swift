@@ -24,15 +24,6 @@ enum Prompts {
         }
     }
 
-    /// The user's copy, created from the default when missing.
-    static func userCopy(_ name: String) throws -> URL {
-        let url = url(name)
-        guard !FileManager.default.fileExists(atPath: url.path) else { return url }
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try Data(((defaultText(name) ?? "") + "\n").utf8).write(to: url, options: .atomic)
-        return url
-    }
-
     /// The user's copy if there is one with content, otherwise the default.
     static func load(_ name: String) -> String {
         if let text = try? String(contentsOf: url(name), encoding: .utf8),

@@ -131,14 +131,30 @@ struct Provider: Equatable, Sendable {
         switch kind {
         case .claudeCLI: return ToolLocator.find("claude") != nil
         case .codexCLI: return CodexCLI.locate() != nil
-        case .anthropic, .openai: return !needsKey || Keychain.apiKey(for: id) != nil
+        case .anthropic, .openai: return !needsKey || Keychain.hasAPIKey(for: id)
         }
     }
 }
 
-/// API keys in the login Keychain, one item per provider.
+/// API keys in the login Keychain, one item per provider. Reading a key
+/// may make macOS ask for the login password (after every rebuild of an
+/// unsigned app), so the menu and checks only ask whether a key exists;
+/// the key itself is read right before a request.
 enum Keychain {
     static let service = "io.github.maxim-lipatnikov.debrief.api-key"
+
+    /// Whether a key is stored, without reading it: no password prompt.
+    static func hasAPIKey(for provider: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: provider,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        return SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess
+    }
 
     static func apiKey(for provider: String) -> String? {
         let query: [String: Any] = [

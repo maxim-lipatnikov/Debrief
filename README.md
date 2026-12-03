@@ -145,7 +145,7 @@ how to write numbers and names; for `recap`, what the recap contains. Both start
 built-in defaults:
 
 ```bash
-debrief config prompt enhance            # open your copy in $EDITOR (created from the default)
+debrief config prompt enhance            # open your copy in $EDITOR (or: menu → Edit Prompt…)
 debrief config prompt enhance --print    # show the prompt in use
 debrief config prompt enhance --reset    # back to the default
 debrief config prompt recap              # the same for the recap
@@ -155,7 +155,8 @@ debrief config prompt recap              # the same for the recap
 
 A step's model is written `provider:model`. Command-line tools you are signed in to are
 found on their own: `claude-cli` (Claude Code) and `codex-cli` (Codex). APIs are added
-with their key, which goes into the macOS Keychain, not the config file:
+with their key, which goes into the macOS Keychain, not the config file. In the menu bar:
+**Model ▸ Manage Models…**; from the terminal:
 
 ```bash
 debrief config provider                                  # providers, their state and models

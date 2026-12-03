@@ -32,7 +32,7 @@ import Testing
         #expect(throws: LLMError.self) { try LLM.backend(for: ModelSpec(backend: "local", model: nil), file: file) }
         let backend = try LLM.backend(for: ModelSpec(backend: "local", model: "qwen3"), effort: "low", file: file)
         let api = try #require(backend as? OpenAICompatibleAPI)
-        #expect(api.baseURL.absoluteString == "http://localhost:11434/v1" && api.key == nil && api.effort == "low")
+        #expect(api.baseURL.absoluteString == "http://localhost:11434/v1" && api.keyName == nil && api.effort == "low")
     }
 
     @Test func requestBodies() {

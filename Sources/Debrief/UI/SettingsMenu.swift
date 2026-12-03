@@ -7,7 +7,6 @@ import AppKit
 /// always agree; `refresh` runs each time the menu opens.
 @MainActor
 final class SettingsMenu: NSObject {
-    static let models = ["claude-cli:opus", "claude-cli:sonnet", "claude-cli:haiku"]
     static let efforts = ["low", "medium", "high", "xhigh", "max"]
 
     private struct Section {
@@ -30,7 +29,7 @@ final class SettingsMenu: NSObject {
 
     override init() {
         openTranscripts = NSMenuItem(title: "Open Transcripts Folder", action: nil, keyEquivalent: "")
-        sections = [("enhance", "Enhance Transcripts", "Open Enhanced Folder"), ("recap", "Write Recaps", "Open Recaps Folder")]
+        sections = [("enhance", "Enhance Transcripts", "Open Enhanced Folder"), ("recap", "Recap Transcripts", "Open Recaps Folder")]
             .map { key, title, open in
                 func item(_ title: String) -> NSMenuItem {
                     let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
@@ -88,35 +87,63 @@ final class SettingsMenu: NSObject {
 
     /// "Opus, medium" for the menu.
     private static func modelLabel(_ key: String, file: ConfigFile) -> String {
-        let name = title(currentModel(key, file: file))
+        let spec = try? ModelSpec(parsing: currentModel(key, file: file))
+        let name = spec.map { title($0, file: file) } ?? currentModel(key, file: file)
         return file.string("\(key).effort").map { "\(name), \($0)" } ?? name
     }
 
-    private static func title(_ model: String) -> String {
-        model.hasPrefix("claude-cli:") ? String(model.dropFirst("claude-cli:".count)).capitalized : model
+    /// A model as the menu shows it: "Opus", "Codex", "deepseek-chat".
+    static func title(_ spec: ModelSpec, file: ConfigFile) -> String {
+        guard let model = spec.model else { return Provider.named(spec.backend, file: file)?.title ?? spec.backend }
+        if spec.backend == "claude-cli" { return model.capitalized }
+        return model.split(separator: "/").last.map(String.init) ?? model
     }
 
     private static func tilde(_ url: URL) -> String {
         (url.path as NSString).abbreviatingWithTildeInPath
     }
 
+    /// Models grouped by provider. Only providers that can be used now are
+    /// listed, plus the one in use even when it is not ready.
     private func modelMenu(_ key: String, file: ConfigFile, enabled: Bool) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let model = Self.currentModel(key, file: file)
-        let models = Self.models.contains(model) ? Self.models : Self.models + [model]
-        for m in models {
-            add(menu, Self.title(m), #selector(setModel), [key, m]).state = m == model ? .on : .off
+        let current = Self.currentModel(key, file: file)
+        let currentSpec = try? ModelSpec(parsing: current)
+        for provider in Provider.all(file: file) {
+            let ready = provider.isReady
+            guard ready || provider.id == currentSpec?.backend else { continue }
+            let header = NSMenuItem(
+                title: ready ? provider.title : "\(provider.title) (not ready)", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            var specs = provider.models.map { "\(provider.id):\($0)" }
+            if provider.models.isEmpty { specs = [provider.id] }
+            if currentSpec?.backend == provider.id, !specs.contains(current) { specs.append(current) }
+            for spec in specs {
+                let parsed = (try? ModelSpec(parsing: spec)) ?? ModelSpec(backend: provider.id, model: nil)
+                let title = parsed.model == nil ? "Default model" : Self.title(parsed, file: file)
+                let item = add(menu, title, #selector(setModel), [key, spec])
+                item.state = spec == current ? .on : .off
+                item.indentationLevel = 1
+                item.toolTip = spec
+            }
         }
         menu.addItem(.separator())
         let header = NSMenuItem(title: "Effort", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         let effort = file.string("\(key).effort")
-        add(menu, "Default", #selector(setEffort), [key, ""]).state = effort == nil ? .on : .off
+        let def = add(menu, "Default", #selector(setEffort), [key, ""])
+        def.state = effort == nil ? .on : .off
+        def.indentationLevel = 1
         for e in Self.efforts {
-            add(menu, e.capitalized, #selector(setEffort), [key, e]).state = e == effort ? .on : .off
+            let item = add(menu, e.capitalized, #selector(setEffort), [key, e])
+            item.state = e == effort ? .on : .off
+            item.indentationLevel = 1
         }
+        menu.addItem(.separator())
+        add(menu, "Manage Models…", #selector(manageModels), key)
         return menu
     }
 
@@ -154,9 +181,33 @@ final class SettingsMenu: NSObject {
         }
     }
 
+    @objc private func manageModels(_ sender: NSMenuItem) {
+        ManageModels.run()
+        refresh()
+    }
+
     @objc private func editPrompt(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        perform { Self.openInTextEditor(try Prompts.userCopy(name)) }
+        let hint = name == "enhance"
+            ? "How the enhanced transcript is written: what to fix, how to write names, numbers and terms."
+            : "What the recap contains and how it is laid out."
+        let result = TextEditorAlert.run(
+            title: name == "enhance" ? "Enhance Prompt" : "Recap Prompt",
+            hint: hint + " Saved to " + Self.tilde(Prompts.url(name)) + ".",
+            text: Prompts.load(name), extraButton: "Reset to Default")
+        switch result {
+        case .save(let text):
+            perform {
+                try FileManager.default.createDirectory(at: Prompts.dir, withIntermediateDirectories: true)
+                try Data((text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8)
+                    .write(to: Prompts.url(name), options: .atomic)
+            }
+        case .extra:
+            // Without a copy, the built-in default is used.
+            perform { try? FileManager.default.removeItem(at: Prompts.url(name)) }
+        case .cancel:
+            break
+        }
     }
 
     @objc private func chooseFolder(_ sender: NSMenuItem) {
@@ -215,7 +266,18 @@ final class SettingsMenu: NSObject {
     }
 
     @objc private func editGlossary() {
-        perform { Self.openInTextEditor(try Glossary.ensureFile()) }
+        perform {
+            let url = try Glossary.ensureFile()
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let result = TextEditorAlert.run(
+                title: "Glossary",
+                hint: "People, roles and terms both model steps should know. Text inside <!-- --> "
+                    + "is not sent. Saved to " + Self.tilde(url) + ".",
+                text: text)
+            if case .save(let edited) = result {
+                try Data(edited.utf8).write(to: url, options: .atomic)
+            }
+        }
     }
 
     private func set(_ key: String, _ value: String) {
@@ -230,14 +292,6 @@ final class SettingsMenu: NSObject {
         refresh()
     }
 
-    /// The default text editor, as `open -t` does: Markdown files would
-    /// otherwise open in whatever app claims `.md` (often not an editor).
-    static func openInTextEditor(_ url: URL) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = ["-t", url.path]
-        try? process.run()
-    }
 }
 
 /// The glossary file, created from a short template when it does not exist.
