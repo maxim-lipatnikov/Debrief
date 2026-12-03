@@ -19,8 +19,12 @@ osascript -e 'quit app id "io.github.maxim-lipatnikov.debrief"' 2>/dev/null || t
 mkdir -p "$apps_dir" "$bin_dir"
 rm -rf "$apps_dir/Debrief.app"
 cp -R "$app" "$apps_dir/Debrief.app"
-ln -sf "$apps_dir/Debrief.app/Contents/MacOS/debrief" "$bin_dir/debrief"
+# A wrapper rather than a symlink: launched by its real path, the binary sees
+# its app bundle, which launch-at-login needs.
+rm -f "$bin_dir/debrief"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$apps_dir/Debrief.app/Contents/MacOS/debrief" > "$bin_dir/debrief"
+chmod 755 "$bin_dir/debrief"
 
 printf 'installed %s\n' "$apps_dir/Debrief.app"
-printf 'linked    %s\n' "$bin_dir/debrief"
+printf 'command   %s\n' "$bin_dir/debrief"
 open "$apps_dir/Debrief.app"

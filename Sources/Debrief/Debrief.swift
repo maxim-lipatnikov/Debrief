@@ -7,7 +7,7 @@ struct Debrief: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "debrief",
         abstract: "Menu bar meeting recorder. Records the microphone and system audio as two tracks.",
-        subcommands: [Run.self, ListCommand.self, ProcessCommand.self, PendingCommand.self, Doctor.self],
+        subcommands: [Run.self, ListCommand.self, ProcessCommand.self, PendingCommand.self, ConfigCommand.self, Doctor.self],
         defaultSubcommand: Run.self
     )
 }

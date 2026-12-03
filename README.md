@@ -75,34 +75,24 @@ debrief doctor            # check permissions, folders and models
 
 ## Configuration
 
-Optional, in `~/.config/debrief/config.json`:
+Settings live in `~/.config/debrief/config.json` and can be changed from the terminal:
 
-```json
-{
-  "recordings_dir": "~/Recordings",
-  "mic_voice_processing": true,
-  "transcription": {
-    "enabled": true,
-    "output_dir": "~/Notes/Meetings",
-    "me_label": "Alex",
-    "language": null,
-    "diarization_threshold": 0.6
-  }
-}
+```bash
+debrief config                              # show all settings and their defaults
+debrief config set name "Alex"              # label for your own lines
+debrief config set transcript.dir "~/Notes/Meetings"
+debrief config unset transcript.dir         # back to the default
 ```
 
-- `recordings_dir`: where sessions are saved.
-- `mic_voice_processing`: Apple echo cancellation on the microphone. Turn it on if you
-  take calls on laptop speakers rather than headphones; otherwise the other side
-  leaks into your microphone track.
-- `transcription.enabled`: transcribe automatically when a recording stops.
-- `transcription.output_dir`: folder for transcripts, named `YYYY-MM-DD HH-mm.md`.
-  Without it, `transcript.md` is written into the session folder.
-- `transcription.me_label`: how your own lines are labeled.
-- `transcription.language`: optional language hint such as `"ru"`. It filters by
-  script, so leave it unset if your meetings mix languages.
-- `transcription.diarization_threshold`: raise it if one person is split into several
-  speakers, lower it if different people are merged.
+| Setting | Default | What it does |
+|---|---|---|
+| `name` | `Me` | How your own lines (the microphone track) are labeled. |
+| `recordings_dir` | `~/Recordings` | Where recordings are saved. |
+| `launch_at_login` | `false` | Start Debrief when you log in. |
+| `mic_voice_processing` | `false` | Apple echo cancellation on the microphone. Turn it on if you take calls on laptop speakers; otherwise the other side leaks into your microphone track. |
+| `transcript.enabled` | `true` | Transcribe automatically when a recording stops. |
+| `transcript.dir` | the recording's folder | Folder for transcripts, named `YYYY-MM-DD HH-mm.md`. |
+| `transcript.diarization_threshold` | `0.6` | Speaker separation: raise it if one person is split into several speakers, lower it if different people are merged. |
 
 ## Credits
 

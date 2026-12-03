@@ -12,11 +12,13 @@ actor SpeechEngine {
     private var asr: AsrManager?
 
     /// Recognize one audio file; word times are shifted by `offset` seconds
-    /// onto the session clock.
-    func words(in url: URL, offset: Double, language: Language?) async throws -> [Word] {
+    /// onto the session clock. No language hint: Parakeet v3 detects the
+    /// language itself, and FluidAudio's hint filters tokens by script, which
+    /// mangles English terms in non-Latin-script meetings.
+    func words(in url: URL, offset: Double) async throws -> [Word] {
         let asr = try await preparedASR()
         var state = try TdtDecoderState()
-        let result = try await asr.transcribe(url, decoderState: &state, language: language)
+        let result = try await asr.transcribe(url, decoderState: &state)
         return buildWordTimings(from: result.tokenTimings ?? []).map {
             Word(text: $0.word, start: $0.startTime + offset, end: $0.endTime + offset)
         }

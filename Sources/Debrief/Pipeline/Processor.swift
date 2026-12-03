@@ -48,7 +48,6 @@ struct Processor: Sendable {
         do {
             let meta = try Self.readMeta(session.dir)
             let (inputs, captureStatus) = try SessionMeta.readInputs(from: session.dir)
-            let language = settings.language.flatMap { Language(rawValue: $0) }
 
             step = "asr"
             mark(.processing)
@@ -62,7 +61,7 @@ struct Processor: Sendable {
                     continue
                 }
                 let words = try await engine.words(
-                    in: url, offset: Double(input.offsetMs) / 1000, language: language)
+                    in: url, offset: Double(input.offsetMs) / 1000)
                 if input.speaker == "me" {
                     micWords += words
                 } else {

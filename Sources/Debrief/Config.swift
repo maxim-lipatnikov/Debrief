@@ -1,94 +1,212 @@
 import Foundation
 
-/// Optional user config at ~/.config/debrief/config.json:
-///
-///     {
-///       "recordings_dir": "~/Recordings",
-///       "mic_voice_processing": true,
-///       "transcription": {
-///         "enabled": true,
-///         "output_dir": "~/Notes/Transcripts",
-///         "me_label": "Alex",
-///         "language": null,
-///         "diarization_threshold": 0.6
-///       }
-///     }
-///
-/// Resolution order for the recordings root: --out flag > config file >
-/// ~/Recordings.
+/// User settings in ~/.config/debrief/config.json, edited with
+/// `debrief config` (and later the settings window). Keys are dotted paths
+/// into the JSON object, e.g. `transcript.dir` is `{"transcript": {"dir": …}}`.
+/// Anything not set falls back to the default in `Config.settings`.
 enum Config {
-    static let path = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".config/debrief/config.json")
-
-    static let defaultRoot = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Recordings", isDirectory: true)
-
-    /// The configured recordings root, or nil if no config file / no key.
-    static func recordingsDir() -> URL? {
-        guard let dir = load()?["recordings_dir"] as? String, !dir.isEmpty else { return nil }
-        return URL(fileURLWithPath: (dir as NSString).expandingTildeInPath, isDirectory: true)
+    static var path: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/debrief/config.json")
     }
 
-    /// Apple voice processing (acoustic echo cancellation) on the mic, so
-    /// speaker playback doesn't bleed into the mic track. Default off: the
-    /// live voice unit ducks all other playback, and on headphones there is
-    /// no echo to cancel. Set true when taking calls on the speakers.
+    enum Kind: String, Sendable {
+        case text, path, bool, number
+    }
+
+    struct Setting: Sendable {
+        let key: String
+        let kind: Kind
+        /// Shown when unset; nil means "no default" with `unsetMeaning` explaining it.
+        let defaultValue: String?
+        let unsetMeaning: String?
+        let help: String
+    }
+
+    /// Every setting stored in the config file. `launch_at_login` is not
+    /// stored: it is the login-item state of the app itself.
+    static let settings: [Setting] = [
+        Setting(
+            key: "name", kind: .text, defaultValue: "Me", unsetMeaning: nil,
+            help: "How your own lines (the microphone track) are labeled."),
+        Setting(
+            key: "recordings_dir", kind: .path, defaultValue: "~/Recordings", unsetMeaning: nil,
+            help: "Where recordings are saved. Restart Debrief after changing it."),
+        Setting(
+            key: "mic_voice_processing", kind: .bool, defaultValue: "false", unsetMeaning: nil,
+            help: "Apple echo cancellation on the microphone. Turn on for calls on laptop speakers."),
+        Setting(
+            key: "transcript.enabled", kind: .bool, defaultValue: "true", unsetMeaning: nil,
+            help: "Transcribe automatically when a recording stops."),
+        Setting(
+            key: "transcript.dir", kind: .path, defaultValue: nil,
+            unsetMeaning: "the recording's folder",
+            help: "Folder for transcripts, named YYYY-MM-DD HH-mm.md."),
+        Setting(
+            key: "transcript.diarization_threshold", kind: .number, defaultValue: "0.6",
+            unsetMeaning: nil,
+            help: "Speaker separation: raise if one person is split in two, lower if people merge."),
+    ]
+
+    static func setting(_ key: String) -> Setting? {
+        settings.first { $0.key == key }
+    }
+
+    static var file: ConfigFile { ConfigFile(url: path) }
+
+    // MARK: - Typed accessors
+
+    static func name() -> String {
+        file.string("name") ?? "Me"
+    }
+
+    /// The configured recordings root, or nil if unset.
+    static func recordingsDir() -> URL? {
+        file.string("recordings_dir").map(expand)
+    }
+
     static func micVoiceProcessing() -> Bool {
-        load()?["mic_voice_processing"] as? Bool ?? false
+        file.bool("mic_voice_processing") ?? false
     }
 
     /// Settings for the local transcript (layer 1).
     struct Transcription: Sendable {
-        /// Transcribe automatically when a recording stops.
         var enabled = true
         /// Where transcript Markdown goes; nil means the session folder.
         var outputDir: URL?
-        /// How the microphone speaker is labeled.
         var meLabel = "Me"
-        /// Optional ASR language hint (e.g. "ru"). It filters tokens by script,
-        /// so leave it unset for meetings that mix languages.
-        var language: String?
-        /// Speaker clustering threshold for diarization (distance between voice
-        /// embeddings): higher merges more voices into one speaker.
         var diarizationThreshold = 0.6
     }
 
     static func transcription() -> Transcription {
+        let f = file
         var t = Transcription()
-        guard let dict = load()?["transcription"] as? [String: Any] else { return t }
-        if let v = dict["enabled"] as? Bool { t.enabled = v }
-        if let v = dict["output_dir"] as? String, !v.isEmpty {
-            t.outputDir = URL(fileURLWithPath: (v as NSString).expandingTildeInPath, isDirectory: true)
-        }
-        if let v = dict["me_label"] as? String, !v.isEmpty { t.meLabel = v }
-        if let v = dict["language"] as? String, !v.isEmpty { t.language = v }
-        if let v = dict["diarization_threshold"] as? Double { t.diarizationThreshold = v }
+        if let v = f.bool("transcript.enabled") { t.enabled = v }
+        t.outputDir = f.string("transcript.dir").map(expand)
+        t.meLabel = f.string("name") ?? t.meLabel
+        if let v = f.number("transcript.diarization_threshold") { t.diarizationThreshold = v }
         return t
     }
 
-    /// Parse the config file. A malformed config is reported rather than
-    /// silently ignored: recordings landing in an unexpected place is worse
-    /// than a warning.
-    private static func load() -> [String: Any]? {
-        guard FileManager.default.fileExists(atPath: path.path) else { return nil }
-        guard
-            let data = try? Data(contentsOf: path),
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            Log.warning("\(path.path) is not valid JSON, ignoring config")
-            return nil
-        }
-        return json
-    }
+    static let defaultRoot = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Recordings", isDirectory: true)
 
     /// Resolve the recordings root from an optional CLI override.
     static func resolveRoot(cliOverride: String?) -> URL {
-        if let cliOverride {
-            return URL(
-                fileURLWithPath: (cliOverride as NSString).expandingTildeInPath,
-                isDirectory: true
-            )
-        }
+        if let cliOverride { return expand(cliOverride) }
         return recordingsDir() ?? defaultRoot
+    }
+
+    static func expand(_ path: String) -> URL {
+        URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+    }
+}
+
+/// Reads and writes the JSON config file by dotted key. Unknown keys are
+/// preserved on write. A malformed file is reported, not silently replaced.
+struct ConfigFile: Sendable {
+    let url: URL
+
+    enum ConfigError: Error, CustomStringConvertible {
+        case unknownKey(String)
+        case invalidValue(key: String, expected: Config.Kind, got: String)
+        case malformed(URL)
+
+        var description: String {
+            switch self {
+            case .unknownKey(let k): return "unknown setting \"\(k)\" (see `debrief config`)"
+            case .invalidValue(let k, let kind, let v):
+                let hint = kind == .bool ? "true or false" : kind == .number ? "a number" : kind.rawValue
+                return "\(k) expects \(hint), got \"\(v)\""
+            case .malformed(let url): return "\(url.path) is not valid JSON; fix or delete it"
+            }
+        }
+    }
+
+    func load() throws -> [String: Any] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        guard
+            let data = try? Data(contentsOf: url),
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { throw ConfigError.malformed(url) }
+        return json
+    }
+
+    /// The raw stored value, or nil when unset or the file is unreadable.
+    func value(_ key: String) -> Any? {
+        let root: [String: Any]
+        do { root = try load() } catch {
+            Log.warning("\(error)")
+            return nil
+        }
+        var node: Any? = root
+        for part in key.split(separator: ".") {
+            node = (node as? [String: Any])?[String(part)]
+        }
+        return node
+    }
+
+    func string(_ key: String) -> String? {
+        (value(key) as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    func bool(_ key: String) -> Bool? {
+        guard let n = value(key) as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { return nil }
+        return n.boolValue
+    }
+
+    func number(_ key: String) -> Double? {
+        guard let n = value(key) as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+        return n.doubleValue
+    }
+
+    /// Parse `raw` according to the setting's kind and store it.
+    func set(_ key: String, to raw: String) throws {
+        guard let setting = Config.setting(key) else { throw ConfigError.unknownKey(key) }
+        let value: Any
+        switch setting.kind {
+        case .text, .path:
+            value = raw
+        case .bool:
+            switch raw.lowercased() {
+            case "true", "yes", "on", "1": value = true
+            case "false", "no", "off", "0": value = false
+            default: throw ConfigError.invalidValue(key: key, expected: .bool, got: raw)
+            }
+        case .number:
+            guard let d = Double(raw.replacingOccurrences(of: ",", with: ".")) else {
+                throw ConfigError.invalidValue(key: key, expected: .number, got: raw)
+            }
+            value = d
+        }
+        var root = try load()
+        Self.assign(&root, path: key.split(separator: ".").map(String.init), value: value)
+        try write(root)
+    }
+
+    func unset(_ key: String) throws {
+        guard Config.setting(key) != nil else { throw ConfigError.unknownKey(key) }
+        var root = try load()
+        Self.assign(&root, path: key.split(separator: ".").map(String.init), value: nil)
+        try write(root)
+    }
+
+    private static func assign(_ dict: inout [String: Any], path: [String], value: Any?) {
+        guard let head = path.first else { return }
+        if path.count == 1 {
+            dict[head] = value
+            return
+        }
+        var child = dict[head] as? [String: Any] ?? [:]
+        assign(&child, path: Array(path.dropFirst()), value: value)
+        dict[head] = child.isEmpty ? nil : child
+    }
+
+    private func write(_ root: [String: Any]) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try JSONSerialization.data(
+            withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try (data + Data("\n".utf8)).write(to: url, options: .atomic)
     }
 }
