@@ -6,7 +6,7 @@ struct ConfigCommand: ParsableCommand {
         commandName: "config",
         abstract: "Show or change settings.",
         discussion: keyHelp,
-        subcommands: [Show.self, Get.self, Set.self, Unset.self, Prompt.self],
+        subcommands: [Show.self, Get.self, Set.self, Unset.self, Prompt.self, ProviderCommand.self],
         defaultSubcommand: Show.self
     )
 

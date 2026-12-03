@@ -22,8 +22,7 @@ struct ClaudeCLI: LLMBackend {
     }
 
     func complete(system: String, prompt: String) async throws -> String {
-        var env = ProcessInfo.processInfo.environment
-        for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE"] { env[key] = nil }
+        let env = LLM.cliEnvironment()
         var args = ["-p", "--model", model]
         if let effort { args += ["--effort", effort] }
         args += [

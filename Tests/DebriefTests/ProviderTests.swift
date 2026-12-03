@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+
+@testable import Debrief
+
+@Suite struct ProviderTests {
+    func tempConfig(_ json: String) throws -> ConfigFile {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try Data(json.utf8).write(to: url)
+        return ConfigFile(url: url)
+    }
+
+    @Test func builtInCLIsAndConfiguredAPIs() throws {
+        let file = try tempConfig("""
+            {"providers": {
+              "claude-cli": {"models": ["opus", "claude-opus-5-5"]},
+              "local": {"type": "openai", "base_url": "http://localhost:11434/v1", "models": ["qwen3"], "needs_key": false},
+              "broken": {"type": "claude-cli"}
+            }}
+            """)
+        let all = Provider.all(file: file)
+        #expect(all.map(\.id) == ["claude-cli", "codex-cli", "local"])
+        #expect(all[0].models == ["opus", "sonnet", "haiku", "claude-opus-5-5"])
+        #expect(all[2].kind == .openai && !all[2].needsKey && all[2].models == ["qwen3"])
+        #expect(Provider(id: "local", entry: all[2].entry) == all[2])
+    }
+
+    @Test func apiBackendsNeedAModelAndUseTheBaseURL() throws {
+        let file = try tempConfig("""
+            {"providers": {"local": {"type": "openai", "base_url": "http://localhost:11434/v1", "needs_key": false}}}
+            """)
+        #expect(throws: LLMError.self) { try LLM.backend(for: ModelSpec(backend: "local", model: nil), file: file) }
+        let backend = try LLM.backend(for: ModelSpec(backend: "local", model: "qwen3"), effort: "low", file: file)
+        let api = try #require(backend as? OpenAICompatibleAPI)
+        #expect(api.baseURL.absoluteString == "http://localhost:11434/v1" && api.key == nil && api.effort == "low")
+    }
+
+    @Test func requestBodies() {
+        let a = AnthropicAPI.body(model: "claude-opus-5-5", effort: "high", system: "S", prompt: "P")
+        #expect(a["system"] as? String == "S" && a["stream"] as? Bool == true)
+        #expect((a["output_config"] as? [String: String])?["effort"] == "high")
+        #expect(a["fallbacks"] as? String == "default")
+        #expect(AnthropicAPI.body(model: "claude-haiku-5-5", effort: nil, system: "S", prompt: "P")["fallbacks"] == nil)
+
+        let o = OpenAICompatibleAPI.body(model: "m", effort: nil, system: "S", prompt: "P")
+        let roles = (o["messages"] as? [[String: String]])?.map { $0["role"] ?? "" }
+        #expect(roles == ["system", "user"] && o["reasoning_effort"] == nil)
+    }
+
+    @Test func codexArgumentsAreIsolated() {
+        let args = CodexCLI.arguments(model: "gpt-5", effort: "xhigh", answer: URL(fileURLWithPath: "/tmp/a.md"))
+        #expect(args.first == "exec" && args.last == "-")
+        #expect(args.contains("model_reasoning_effort=\"xhigh\"") && args.contains("--ignore-user-config"))
+        #expect(args.contains("read-only"))
+        #expect(CodexCLI.input(system: "S", prompt: "P") == "S\n\n---\n\nP")
+    }
+
+    @Test func cliEnvironmentHasNoAPIKeys() {
+        setenv("OPENAI_API_KEY", "x", 1)
+        defer { unsetenv("OPENAI_API_KEY") }
+        let env = LLM.cliEnvironment()
+        #expect(LLM.apiKeyVariables.allSatisfy { env[$0] == nil })
+    }
+
+    @Test func apiErrorMessage() {
+        #expect(HTTPModel.errorMessage(#"{"error":{"message":"invalid x-api-key"}}"#) == "invalid x-api-key")
+        #expect(HTTPModel.errorMessage("Bad Gateway") == "Bad Gateway")
+    }
+}

@@ -21,8 +21,9 @@ never leaves your computer.
   hour of audio takes about a minute.
 - Markdown transcripts with front matter and timestamps, ready for Obsidian or any
   notes folder.
-- Optional clean-up by a language model you already use (Claude through the `claude`
-  CLI and your subscription): turns the raw recognition into readable text — fixes
+- Optional clean-up by a language model you already use: Claude Code or Codex with your
+  subscription, or any API with your key (Anthropic, OpenAI, OpenRouter, DeepSeek, a local
+  Ollama…). It turns the raw recognition into readable text — fixes
   misheard words and terms from your glossary, broken sentences and punctuation,
   removes filler sounds, joins one speaker's lines into paragraphs and names the
   speakers. Only text is sent, never audio, and the raw
@@ -122,7 +123,7 @@ model a glossary:
 
 ```bash
 debrief config set enhance.enabled true
-debrief config set enhance.model claude-cli:sonnet   # backend:model
+debrief config set enhance.model claude-cli:sonnet   # provider:model
 debrief config set recap.enabled true
 ```
 
@@ -150,6 +151,25 @@ debrief config prompt enhance --reset    # back to the default
 debrief config prompt recap              # the same for the recap
 ```
 
+### Models
+
+A step's model is written `provider:model`. Command-line tools you are signed in to are
+found on their own: `claude-cli` (Claude Code) and `codex-cli` (Codex). APIs are added
+with their key, which goes into the macOS Keychain, not the config file:
+
+```bash
+debrief config provider                                  # providers, their state and models
+debrief config provider add openrouter --model deepseek/deepseek-chat
+debrief config provider add anthropic                    # Opus, Sonnet and Haiku
+debrief config provider add ollama --model qwen3         # a local model, no key
+debrief config provider add work --base-url https://llm.example.com/v1 --model big
+debrief config set enhance.model openrouter:deepseek/deepseek-chat
+```
+
+Known APIs: `anthropic`, `openai`, `openrouter`, `deepseek`, `mistral`, `groq`, `ollama`,
+`lmstudio`. Any other API that speaks the OpenAI chat completions protocol works with
+`--base-url`. With an API, the transcript text goes to that service; audio never does.
+
 The recap is written from the enhanced transcript when there is one. Paragraphs the model shortened by half, dropped or padded keep their
 original text. `claude-cli:opus` edits noticeably better than `sonnet`, at a higher
 cost against your plan's limits.
@@ -164,11 +184,11 @@ cost against your plan's limits.
 | `transcript.dir` | `~/Documents/Debrief/Transcripts` | Folder for transcripts, named `YYYY-MM-DD HH-mm.md`. |
 | `transcript.diarization_threshold` | `0.6` | Speaker separation: raise it if one person is split into several speakers, lower it if different people are merged. |
 | `enhance.enabled` | `false` | After each transcript, let a language model fix terms, names and punctuation. |
-| `enhance.model` | `claude-cli:sonnet` | Model as `backend:model`. Backends: `claude-cli` (needs Claude Code, signed in). |
+| `enhance.model` | `claude-cli:sonnet` | Model as `provider:model` (see Models). |
 | `enhance.effort` | the model's default | Reasoning effort: `low`, `medium`, `high`, `xhigh`, `max`. |
 | `enhance.dir` | `~/Documents/Debrief/Enhanced` | Folder for enhanced transcripts. |
 | `recap.enabled` | `false` | After the transcript, write a short recap of the meeting. |
-| `recap.model` | `claude-cli:sonnet` | Model for the recap, as `backend:model`. |
+| `recap.model` | `claude-cli:sonnet` | Model for the recap, as `provider:model`. |
 | `recap.effort` | the model's default | Reasoning effort for the recap. |
 | `recap.dir` | `~/Documents/Debrief/Recaps` | Folder for recaps. |
 | `file_name` | `{date} {time}` | Name of enhanced transcripts and recaps; `{date}`, `{time}` and any `{field}` the model fills. |

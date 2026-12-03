@@ -51,7 +51,7 @@ enum Config {
             help: "After each transcript, let a language model fix terms, names and punctuation."),
         Setting(
             key: "enhance.model", kind: .text, defaultValue: "claude-cli:sonnet", unsetMeaning: nil,
-            help: "Model for enhancing, as backend:model. Backends: claude-cli (your Claude subscription)."),
+            help: "Model for enhancing, as provider:model, e.g. claude-cli:opus, codex-cli, openrouter:deepseek/deepseek-chat. See `debrief config provider`."),
         Setting(
             key: "enhance.effort", kind: .text, defaultValue: nil,
             unsetMeaning: "the model's default",
@@ -65,7 +65,7 @@ enum Config {
             help: "After the transcript, let a language model write a short recap of the meeting."),
         Setting(
             key: "recap.model", kind: .text, defaultValue: "claude-cli:sonnet", unsetMeaning: nil,
-            help: "Model for the recap, as backend:model."),
+            help: "Model for the recap, as provider:model."),
         Setting(
             key: "recap.effort", kind: .text, defaultValue: nil,
             unsetMeaning: "the model's default",
@@ -276,6 +276,14 @@ struct ConfigFile: Sendable {
         guard Config.setting(key) != nil else { throw ConfigError.unknownKey(key) }
         var root = try load()
         Self.assign(&root, path: key.split(separator: ".").map(String.init), value: nil)
+        try write(root)
+    }
+
+    /// Store any JSON value (or remove it with nil) at a dotted key that is
+    /// not in the settings table, such as `providers.openrouter`.
+    func setRaw(_ key: String, _ value: Any?) throws {
+        var root = try load()
+        Self.assign(&root, path: key.split(separator: ".").map(String.init), value: value)
         try write(root)
     }
 

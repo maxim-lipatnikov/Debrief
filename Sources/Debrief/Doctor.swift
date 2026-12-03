@@ -105,7 +105,7 @@ enum DoctorReport {
         } catch {
             return Check(
                 name: name, status: .fail("\(error)"),
-                remediation: "debrief config set \(name).model claude-cli:sonnet")
+                remediation: "debrief config provider, or: debrief config set \(name).model claude-cli:sonnet")
         }
     }
 
