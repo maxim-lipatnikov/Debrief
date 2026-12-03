@@ -1,0 +1,26 @@
+#!/bin/sh
+# Install Debrief.app into ~/Applications and link the `debrief` command into
+# ~/.local/bin. Run scripts/build first.
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+app="$repo_root/.build/Debrief.app"
+apps_dir="$HOME/Applications"
+bin_dir="$HOME/.local/bin"
+
+if [ ! -d "$app" ]; then
+    printf 'Debrief.app not found; run scripts/build first\n' >&2
+    exit 1
+fi
+
+# Quit a running copy so the new build is picked up.
+osascript -e 'quit app id "io.github.maxim-lipatnikov.debrief"' 2>/dev/null || true
+
+mkdir -p "$apps_dir" "$bin_dir"
+rm -rf "$apps_dir/Debrief.app"
+cp -R "$app" "$apps_dir/Debrief.app"
+ln -sf "$apps_dir/Debrief.app/Contents/MacOS/debrief" "$bin_dir/debrief"
+
+printf 'installed %s\n' "$apps_dir/Debrief.app"
+printf 'linked    %s\n' "$bin_dir/debrief"
+open "$apps_dir/Debrief.app"

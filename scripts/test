@@ -1,0 +1,17 @@
+#!/bin/sh
+# Run the test suite. With only the Command Line Tools installed (no Xcode),
+# Swift Testing lives outside the default search paths, so point at it.
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$repo_root"
+
+clt=/Library/Developer/CommandLineTools/Library/Developer
+if [ "$(xcode-select -p)" = "/Library/Developer/CommandLineTools" ] && [ -d "$clt/Frameworks" ]; then
+    exec swift test \
+        -Xswiftc -F -Xswiftc "$clt/Frameworks" \
+        -Xlinker -F -Xlinker "$clt/Frameworks" \
+        -Xlinker -rpath -Xlinker "$clt/Frameworks" \
+        -Xlinker -rpath -Xlinker "$clt/usr/lib" "$@"
+fi
+exec swift test "$@"

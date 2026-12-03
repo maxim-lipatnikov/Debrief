@@ -1,0 +1,22 @@
+#!/bin/sh
+# Build Debrief.app into .build/Debrief.app.
+# Set DEBRIEF_SIGN_IDENTITY to a code-signing identity to keep macOS privacy
+# permissions across rebuilds; the default ad-hoc signature changes on every
+# build, so macOS may ask for microphone and system audio access again.
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$repo_root"
+
+swift build -c release
+bin_dir=$(swift build -c release --show-bin-path)
+
+app=.build/Debrief.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin_dir/debrief" "$app/Contents/MacOS/debrief"
+cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+
+codesign --force --sign "${DEBRIEF_SIGN_IDENTITY:--}" "$app"
+printf 'built %s\n' "$repo_root/$app"
