@@ -23,8 +23,7 @@ struct CodexCLI: LLMBackend {
         }
         executable = exe
         self.model = model
-        // Codex's levels end at xhigh.
-        self.effort = effort == "max" ? "xhigh" : effort
+        self.effort = effort
     }
 
     func complete(system: String, prompt: String) async throws -> String {

@@ -186,7 +186,7 @@ cost against your plan's limits.
 | `transcript.diarization_threshold` | `0.6` | Speaker separation: raise it if one person is split into several speakers, lower it if different people are merged. |
 | `enhance.enabled` | `false` | After each transcript, let a language model fix terms, names and punctuation. |
 | `enhance.model` | `claude-cli:sonnet` | Model as `provider:model` (see Models). |
-| `enhance.effort` | the model's default | Reasoning effort: `low`, `medium`, `high`, `xhigh`, `max`. |
+| `enhance.effort` | the model's default | Reasoning effort, in the provider's levels: Claude `low`…`max`, Codex `minimal`…`xhigh`, OpenAI and OpenRouter `low`…`high`; most other APIs have none. |
 | `enhance.dir` | `~/Documents/Debrief/Enhanced` | Folder for enhanced transcripts. |
 | `recap.enabled` | `false` | After the transcript, write a short recap of the meeting. |
 | `recap.model` | `claude-cli:sonnet` | Model for the recap, as `provider:model`. |

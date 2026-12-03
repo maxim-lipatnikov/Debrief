@@ -29,6 +29,16 @@ struct Provider: Equatable, Sendable {
 
     var isCLI: Bool { kind == .claudeCLI || kind == .codexCLI }
 
+    /// Reasoning effort levels the provider accepts, in its own words;
+    /// empty when it has none (most OpenAI-compatible APIs).
+    var efforts: [String] {
+        switch kind {
+        case .claudeCLI, .anthropic: return ["low", "medium", "high", "xhigh", "max"]
+        case .codexCLI: return ["minimal", "low", "medium", "high", "xhigh"]
+        case .openai: return Self.presets[id]?.efforts ?? []
+        }
+    }
+
     /// Shown in the menu and in `debrief config provider`.
     var title: String {
         switch id {
@@ -52,6 +62,7 @@ struct Provider: Equatable, Sendable {
         let baseURL: String
         let models: [String]
         let needsKey: Bool
+        var efforts: [String] = []
     }
 
     /// Known APIs, so `debrief config provider add openrouter` needs only a key.
@@ -61,9 +72,12 @@ struct Provider: Equatable, Sendable {
             title: "Anthropic API", kind: .anthropic, baseURL: "https://api.anthropic.com/v1",
             models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], needsKey: true),
         "openai": Preset(
-            title: "OpenAI API", kind: .openai, baseURL: "https://api.openai.com/v1", models: [], needsKey: true),
+            title: "OpenAI API", kind: .openai, baseURL: "https://api.openai.com/v1", models: [], needsKey: true,
+            efforts: ["minimal", "low", "medium", "high"]),
+        // OpenRouter maps these to each model's own setting, or ignores them.
         "openrouter": Preset(
-            title: "OpenRouter", kind: .openai, baseURL: "https://openrouter.ai/api/v1", models: [], needsKey: true),
+            title: "OpenRouter", kind: .openai, baseURL: "https://openrouter.ai/api/v1", models: [], needsKey: true,
+            efforts: ["low", "medium", "high"]),
         "deepseek": Preset(
             title: "DeepSeek", kind: .openai, baseURL: "https://api.deepseek.com/v1",
             models: ["deepseek-chat", "deepseek-reasoner"], needsKey: true),

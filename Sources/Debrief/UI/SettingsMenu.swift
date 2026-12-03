@@ -7,7 +7,6 @@ import AppKit
 /// always agree; `refresh` runs each time the menu opens.
 @MainActor
 final class SettingsMenu: NSObject {
-    static let efforts = ["low", "medium", "high", "xhigh", "max"]
 
     private struct Section {
         let key: String
@@ -129,18 +128,22 @@ final class SettingsMenu: NSObject {
                 item.toolTip = spec
             }
         }
-        menu.addItem(.separator())
-        let header = NSMenuItem(title: "Effort", action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        let effort = file.string("\(key).effort")
-        let def = add(menu, "Default", #selector(setEffort), [key, ""])
-        def.state = effort == nil ? .on : .off
-        def.indentationLevel = 1
-        for e in Self.efforts {
-            let item = add(menu, e.capitalized, #selector(setEffort), [key, e])
-            item.state = e == effort ? .on : .off
-            item.indentationLevel = 1
+        // Only the levels of the selected model's provider, in its own words.
+        let levels = currentSpec.flatMap { Provider.named($0.backend, file: file) }?.efforts ?? []
+        if !levels.isEmpty {
+            menu.addItem(.separator())
+            let header = NSMenuItem(title: "Effort", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            let effort = file.string("\(key).effort")
+            let def = add(menu, "Default", #selector(setEffort), [key, ""])
+            def.state = effort == nil ? .on : .off
+            def.indentationLevel = 1
+            for e in levels {
+                let item = add(menu, Self.effortTitle(e), #selector(setEffort), [key, e])
+                item.state = e == effort ? .on : .off
+                item.indentationLevel = 1
+            }
         }
         menu.addItem(.separator())
         add(menu, "Manage Models…", #selector(manageModels), key)
@@ -167,8 +170,18 @@ final class SettingsMenu: NSObject {
         set("\(key).enabled", sender.state == .on ? "false" : "true")
     }
 
+    static func effortTitle(_ effort: String) -> String {
+        effort == "xhigh" ? "Extra High" : effort.capitalized
+    }
+
+    /// A new model keeps the effort only when its provider has that level.
     @objc private func setModel(_ sender: NSMenuItem) {
         guard let v = sender.representedObject as? [String] else { return }
+        let file = Config.file
+        let levels = (try? ModelSpec(parsing: v[1])).flatMap { Provider.named($0.backend, file: file) }?.efforts ?? []
+        if let effort = file.string("\(v[0]).effort"), !levels.contains(effort) {
+            perform { try file.unset("\(v[0]).effort") }
+        }
         set("\(v[0]).model", v[1])
     }
 

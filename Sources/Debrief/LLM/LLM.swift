@@ -34,7 +34,7 @@ enum LLMError: Error, CustomStringConvertible {
     case notInstalled(String)
     case failed(String)
     case timedOut(String)
-    case badEffort(String)
+    case badEffort(String, provider: String, allowed: [String])
 
     var description: String {
         switch self {
@@ -45,15 +45,14 @@ enum LLMError: Error, CustomStringConvertible {
         case .notInstalled(let what): return "\(what) not found"
         case .failed(let msg): return "model call failed: \(msg)"
         case .timedOut(let what): return "\(what) did not answer in time"
-        case .badEffort(let e):
-            return "effort \"\(e)\" is not one of \(LLM.efforts.joined(separator: ", "))"
+        case .badEffort(let e, let provider, let allowed):
+            if allowed.isEmpty { return "\(provider) has no effort setting; unset it (debrief config unset <step>.effort)" }
+            return "\(provider) effort \"\(e)\" is not one of \(allowed.joined(separator: ", "))"
         }
     }
 }
 
 enum LLM {
-    static let efforts = ["low", "medium", "high", "xhigh", "max"]
-
     /// Variables that would switch a subscription CLI to API billing, or
     /// make it think it runs inside another agent. Removed for every CLI.
     static let apiKeyVariables = [
@@ -70,9 +69,11 @@ enum LLM {
         -> any LLMBackend
     {
         let effort = effort?.lowercased()
-        if let effort, !efforts.contains(effort) { throw LLMError.badEffort(effort) }
         guard let provider = Provider.named(spec.backend, file: file) else {
             throw LLMError.unknownBackend(spec.backend)
+        }
+        if let effort, !provider.efforts.contains(effort) {
+            throw LLMError.badEffort(effort, provider: provider.title, allowed: provider.efforts)
         }
         switch provider.kind {
         case .claudeCLI: return try ClaudeCLI(model: spec.model, effort: effort)

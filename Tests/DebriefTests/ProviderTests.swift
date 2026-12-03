@@ -30,9 +30,13 @@ import Testing
             {"providers": {"local": {"type": "openai", "base_url": "http://localhost:11434/v1", "needs_key": false}}}
             """)
         #expect(throws: LLMError.self) { try LLM.backend(for: ModelSpec(backend: "local", model: nil), file: file) }
-        let backend = try LLM.backend(for: ModelSpec(backend: "local", model: "qwen3"), effort: "low", file: file)
+        let backend = try LLM.backend(for: ModelSpec(backend: "local", model: "qwen3"), file: file)
         let api = try #require(backend as? OpenAICompatibleAPI)
-        #expect(api.baseURL.absoluteString == "http://localhost:11434/v1" && api.keyName == nil && api.effort == "low")
+        #expect(api.baseURL.absoluteString == "http://localhost:11434/v1" && api.keyName == nil)
+        // A custom API has no effort levels.
+        #expect(throws: LLMError.self) {
+            try LLM.backend(for: ModelSpec(backend: "local", model: "qwen3"), effort: "low", file: file)
+        }
     }
 
     @Test func requestBodies() {
@@ -42,9 +46,22 @@ import Testing
         #expect(a["fallbacks"] as? String == "default")
         #expect(AnthropicAPI.body(model: "claude-haiku-5-5", effort: nil, system: "S", prompt: "P")["fallbacks"] == nil)
 
-        let o = OpenAICompatibleAPI.body(model: "m", effort: nil, system: "S", prompt: "P")
+        let openai = URL(string: "https://api.openai.com/v1")!
+        let o = OpenAICompatibleAPI.body(model: "m", effort: nil, system: "S", prompt: "P", baseURL: openai)
         let roles = (o["messages"] as? [[String: String]])?.map { $0["role"] ?? "" }
         #expect(roles == ["system", "user"] && o["reasoning_effort"] == nil)
+        #expect(OpenAICompatibleAPI.body(model: "m", effort: "low", system: "S", prompt: "P", baseURL: openai)["reasoning_effort"] as? String == "low")
+        let router = OpenAICompatibleAPI.body(
+            model: "m", effort: "high", system: "S", prompt: "P", baseURL: URL(string: "https://openrouter.ai/api/v1")!)
+        #expect((router["reasoning"] as? [String: String])?["effort"] == "high" && router["reasoning_effort"] == nil)
+    }
+
+    @Test func effortLevelsArePerProvider() {
+        let ids = Dictionary(uniqueKeysWithValues: Provider.builtIn.map { ($0.id, $0.efforts) })
+        #expect(ids["claude-cli"]?.last == "max")
+        #expect(ids["codex-cli"]?.first == "minimal" && ids["codex-cli"]?.contains("max") == false)
+        #expect(Provider.presets["openrouter"]?.efforts == ["low", "medium", "high"])
+        #expect(Provider.presets["deepseek"]?.efforts == [])
     }
 
     @Test func codexArgumentsAreIsolated() {

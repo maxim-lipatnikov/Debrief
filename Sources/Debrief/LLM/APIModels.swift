@@ -134,7 +134,7 @@ struct OpenAICompatibleAPI: LLMBackend {
         if let key = try HTTPModel.key(keyName) { request.setValue("Bearer \(key)", forHTTPHeaderField: "authorization") }
         var text = ""
         var finish: String?
-        try await HTTPModel.stream(request, body: Self.body(model: model, effort: effort, system: system, prompt: prompt)) {
+        try await HTTPModel.stream(request, body: Self.body(model: model, effort: effort, system: system, prompt: prompt, baseURL: baseURL)) {
             event in
             if let error = event["error"] as? [String: Any] {
                 throw LLMError.failed("\(baseURL.host ?? "API"): \(error["message"] as? String ?? "stream error")")
@@ -147,12 +147,19 @@ struct OpenAICompatibleAPI: LLMBackend {
         return text
     }
 
-    static func body(model: String, effort: String?, system: String, prompt: String) -> [String: Any] {
+    static func body(model: String, effort: String?, system: String, prompt: String, baseURL: URL) -> [String: Any] {
         var body: [String: Any] = [
             "model": model, "stream": true,
             "messages": [["role": "system", "content": system], ["role": "user", "content": prompt]],
         ]
-        if let effort { body["reasoning_effort"] = effort }
+        if let effort {
+            // OpenRouter's own field; it translates it for each model.
+            if baseURL.host?.hasSuffix("openrouter.ai") == true {
+                body["reasoning"] = ["effort": effort]
+            } else {
+                body["reasoning_effort"] = effort
+            }
+        }
         return body
     }
 }

@@ -55,7 +55,7 @@ enum Config {
         Setting(
             key: "enhance.effort", kind: .text, defaultValue: nil,
             unsetMeaning: "the model's default",
-            help: "Reasoning effort: low, medium, high, xhigh or max. More is slower and uses more of your limits."),
+            help: "Reasoning effort in the provider's levels (Claude: low…max, Codex: minimal…xhigh, OpenAI/OpenRouter: low…high). More is slower and uses more of your limits."),
         Setting(
             key: "enhance.dir", kind: .path, defaultValue: "~/Documents/Debrief/Enhanced",
             unsetMeaning: nil,
@@ -69,7 +69,7 @@ enum Config {
         Setting(
             key: "recap.effort", kind: .text, defaultValue: nil,
             unsetMeaning: "the model's default",
-            help: "Reasoning effort for the recap: low, medium, high, xhigh or max."),
+            help: "Reasoning effort for the recap, in the provider's levels."),
         Setting(
             key: "recap.dir", kind: .path, defaultValue: "~/Documents/Debrief/Recaps",
             unsetMeaning: nil,
