@@ -5,7 +5,7 @@ import Foundation
 /// once it exists and is not empty. `debrief config prompt <name>` creates
 /// that copy and opens it.
 enum Prompts {
-    static let names = ["enhance"]
+    static let names = ["enhance", "recap"]
 
     static var dir: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -19,6 +19,7 @@ enum Prompts {
     static func defaultText(_ name: String) -> String? {
         switch name {
         case "enhance": return enhanceDefault
+        case "recap": return recapDefault
         default: return nil
         }
     }
@@ -49,5 +50,30 @@ enum Prompts {
 
         Name a speaker only when the conversation or the glossary makes it clear. Write names \
         as the glossary writes them, otherwise as they are spoken.
+        """
+
+    /// What the recap contains and how it looks. The model sees the
+    /// transcript as "[m:ss] Speaker: text" lines.
+    static let recapDefault = """
+        Write a short recap of the meeting for someone who missed it.
+
+        **Participants:** names
+        **Topics:** comma-separated
+
+        ### Discussed
+        **Topic** [m:ss]: 2-4 sentences with the substance and key facts, not a retelling of \
+        the dialogue.
+
+        ### Decisions
+        - ...
+
+        ### Action items
+        - Owner: task (deadline if mentioned)
+
+        ### Open questions
+        - ...
+
+        Write in the language of the meeting. Skip empty sections. Up to 500 words: a short \
+        meeting gets a short recap. No intro or comments.
         """
 }

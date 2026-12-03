@@ -51,14 +51,14 @@ actor ProcessingQueue {
             let dir = queue.removeFirst()
             let id = dir.lastPathComponent
             statusHandler?(.processing(session: id, queued: queue.count))
-            let processor = Processor(
-                engine: engine, settings: Config.transcription(), enhancement: Config.enhancement())
+            let processor = Processor.configured(engine: engine)
             let session = SessionInfo(id: id, dir: dir, state: SessionStore.readState(dir))
             do {
                 let outcome = try await processor.process(session, plan: .auto)
-                if let path = outcome.enhanced ?? outcome.transcript {
+                if let path = outcome.recap ?? outcome.enhanced ?? outcome.transcript {
                     Log.info("ready: \(path.path)")
-                    notifyUser(title: "Debrief: transcript ready", body: path.deletingPathExtension().lastPathComponent)
+                    let what = outcome.recap != nil ? "recap" : "transcript"
+                    notifyUser(title: "Debrief: \(what) ready", body: path.deletingPathExtension().lastPathComponent)
                 }
             } catch {
                 Log.error("\(id): processing failed: \(error)")

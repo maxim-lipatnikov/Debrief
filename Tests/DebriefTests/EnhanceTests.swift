@@ -166,3 +166,51 @@ struct FakeLLM: LLMBackend {
         #expect(Processor.enhancedName(for: url) == "2026-12-03 09-59 (enhanced).md")
     }
 }
+
+@Suite struct RecapTests {
+    let transcript = Transcript(
+        created_at: "", asr_model: "asr",
+        speakers: ["me": "Alex", "s1": "Sam"],
+        utterances: [
+            Utterance(speaker: "me", start_ms: 0, end_ms: 4000, text: "Let's review the release."),
+            Utterance(speaker: "s1", start_ms: 65_000, end_ms: 70_000, text: "It ships on Friday."),
+        ])
+
+    struct EchoLLM: LLMBackend {
+        func complete(system: String, prompt: String) async throws -> String {
+            "\n### Decisions\n- Ship on Friday.\n\n"
+        }
+    }
+
+    @Test func rendersTimestampedNamedLines() {
+        #expect(Recapper.render(transcript) == "[0:00] Alex: Let's review the release.\n[1:05] Sam: It ships on Friday.")
+    }
+
+    @Test func systemPromptWrapsInstructionsAndGlossary() {
+        let prompt = Recapper.systemPrompt(instructions: " List decisions.\n", glossary: "Sam: PM")
+        #expect(prompt.contains("## Instructions\n\nList decisions.\n\n## Glossary and context\n\nSam: PM"))
+        #expect(!Recapper.systemPrompt(instructions: "x", glossary: nil).contains("Glossary"))
+    }
+
+    @Test func recapIsTrimmedAndFramed() async throws {
+        let body = try await Recapper(llm: EchoLLM(), glossary: nil).recap(transcript)
+        #expect(body == "### Decisions\n- Ship on Friday.")
+        let context = TranscriptWriter.Context(
+            sessionId: "2026.12.03-0959", sessionDir: URL(fileURLWithPath: "/r"),
+            start: Date(timeIntervalSince1970: 0), durationSeconds: 70, captureStatus: nil)
+        let text = TranscriptWriter.renderRecap(
+            body, transcript: transcript, context: context, model: "fake",
+            transcriptName: "2026-12-03 09-59 (enhanced).md")
+        #expect(text.contains("transcript: \"[[2026-12-03 09-59 (enhanced)]]\""))
+        #expect(text.contains("  - \"Alex\"\n  - \"Sam\""))
+        #expect(text.hasSuffix("---\n\n### Decisions\n- Ship on Friday.\n"))
+    }
+
+    @Test func recapStepAndFileName() {
+        #expect(Plan.from(.enhance).steps(enabled: [.transcribe, .enhance, .recap], completed: []) == [.enhance, .recap])
+        #expect(Plan.auto.steps(enabled: [.transcribe, .recap], completed: [.transcribe]) == [.recap])
+        let url = URL(fileURLWithPath: "/notes/2026-12-03 09-59.md")
+        #expect(Processor.siblingName(for: url, suffix: "recap") == "2026-12-03 09-59 (recap).md")
+        #expect(Prompts.defaultText("recap") == Prompts.recapDefault)
+    }
+}

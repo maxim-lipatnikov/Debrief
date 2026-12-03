@@ -37,7 +37,9 @@ struct ListCommand: ParsableCommand {
             var line = "\(s.id)  \(s.status.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0))"
             switch s.status {
             case .done:
-                if let path = s.state?.enhanced_path ?? s.state?.transcript_path { line += " \(path)" }
+                if let path = s.state?.recap_path ?? s.state?.enhanced_path ?? s.state?.transcript_path {
+                    line += " \(path)"
+                }
             case .failed, .processing:
                 if let step = s.state?.step { line += " step: \(step)" }
                 if let error = s.state?.error { line += " · \(error)" }
@@ -56,9 +58,9 @@ struct ProcessCommand: ParsableCommand {
         commandName: "process",
         abstract: "Run the pipeline for a recording (default: the latest one).",
         discussion: """
-            Steps: transcribe (local speech recognition), then enhance (language \
-            model cleanup, if enabled). Without options, runs whatever has not \
-            finished yet.
+            Steps: transcribe (local speech recognition), enhance (language model \
+            cleanup) and recap (a short summary), the last two if enabled. Without \
+            options, runs whatever has not finished yet.
 
             Examples:
               debrief process                       latest recording
@@ -73,7 +75,7 @@ struct ProcessCommand: ParsableCommand {
     @Argument(help: "Recording id or a unique suffix of it, e.g. 0959, or \"latest\".")
     var session = "latest"
 
-    @Option(name: .long, help: "Run only this step: transcribe or enhance.")
+    @Option(name: .long, help: "Run only this step: transcribe, enhance or recap.")
     var only: Step?
 
     @Option(name: .long, help: "Run this step and the enabled steps after it.")
@@ -99,8 +101,7 @@ struct ProcessCommand: ParsableCommand {
         let plan = plan
         try runBlocking {
             let engine = SpeechEngine()
-            let processor = Processor(
-                engine: engine, settings: Config.transcription(), enhancement: Config.enhancement())
+            let processor = Processor.configured(engine: engine)
             print("processing \(target.id) ...")
             let outcome = try await processor.process(target, plan: plan)
             await engine.release()
@@ -116,6 +117,7 @@ func printOutcome(_ outcome: Processor.Outcome) {
         let note = outcome.keptOriginal > 0 ? " (\(outcome.keptOriginal) line(s) left as recognized)" : ""
         print("✓ enhanced:   \(path.path)\(note)")
     }
+    if let path = outcome.recap { print("✓ recap:      \(path.path)") }
 }
 
 struct PendingCommand: ParsableCommand {
@@ -138,8 +140,7 @@ struct PendingCommand: ParsableCommand {
         let sessions = Array(todo)
         try runBlocking {
             let engine = SpeechEngine()
-            let processor = Processor(
-                engine: engine, settings: Config.transcription(), enhancement: Config.enhancement())
+            let processor = Processor.configured(engine: engine)
             var failed = 0
             for session in sessions {
                 print("processing \(session.id) ...")

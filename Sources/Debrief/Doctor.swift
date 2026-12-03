@@ -20,7 +20,9 @@ enum DoctorReport {
             checkSystemAudio(),
             checkRecordingsRoot(recordingsRoot),
             checkSpeechModels(),
-            checkEnhance(),
+            checkLLMStep("enhance", Config.enhancement()),
+            checkLLMStep("recap", Config.recap()),
+            checkGlossary(),
         ]
     }
 
@@ -91,26 +93,34 @@ enum DoctorReport {
         )
     }
 
-    /// The model for enhancing must be reachable before a meeting ends.
-    static func checkEnhance() -> Check {
-        let e = Config.enhancement()
-        guard e.enabled else {
-            return Check(name: "enhance", status: .warn("off"), remediation: "debrief config set enhance.enabled true")
-        }
-        if let missing = e.missingGlossary {
-            return Check(
-                name: "enhance", status: .fail("glossary \(missing.path) does not exist"),
-                remediation: "create it, or `debrief config unset enhance.glossary`")
+    /// A step's model must be reachable before a meeting ends.
+    static func checkLLMStep(_ name: String, _ step: Config.LLMStep) -> Check {
+        guard step.enabled else {
+            return Check(name: name, status: .warn("off"), remediation: "debrief config set \(name).enabled true")
         }
         do {
-            let spec = try ModelSpec(parsing: e.model)
-            _ = try LLM.backend(for: spec, effort: e.effort)
-            let glossary = e.glossary.map { $0.lastPathComponent } ?? "no glossary"
-            return Check(name: "enhance (\(spec), \(glossary))", status: .ok, remediation: nil)
+            let spec = try ModelSpec(parsing: step.model)
+            _ = try LLM.backend(for: spec, effort: step.effort)
+            return Check(name: "\(name) (\(step.label))", status: .ok, remediation: nil)
         } catch {
             return Check(
-                name: "enhance", status: .fail("\(error)"),
-                remediation: "debrief config set enhance.model claude-cli:sonnet")
+                name: name, status: .fail("\(error)"),
+                remediation: "debrief config set \(name).model claude-cli:sonnet")
+        }
+    }
+
+    static func checkGlossary() -> Check {
+        switch Config.glossary() {
+        case .file(let url):
+            return Check(name: "glossary (\(url.lastPathComponent))", status: .ok, remediation: nil)
+        case .none:
+            return Check(
+                name: "glossary", status: .warn("none"),
+                remediation: "optional: write \(Config.defaultGlossary) with people and terms")
+        case .missing(let url):
+            return Check(
+                name: "glossary", status: .fail("\(url.path) does not exist"),
+                remediation: "create it, or `debrief config unset glossary`")
         }
     }
 

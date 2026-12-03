@@ -4,8 +4,8 @@ A tiny menu bar app for macOS that records your meetings and turns them into
 speaker-labeled transcripts, entirely on your Mac. No bot joins the call, and audio
 never leaves your computer.
 
-> **Status:** early. Recording, on-device transcription and optional LLM clean-up work
-> today; summaries are in progress.
+> **Status:** early. Recording, on-device transcription, optional LLM clean-up and
+> meeting recaps work today.
 
 ## Features
 
@@ -27,6 +27,8 @@ never leaves your computer.
   removes filler sounds, joins one speaker's lines into paragraphs and names the
   speakers. Only text is sent, never audio, and the raw
   transcript is always kept next to the enhanced one.
+- Optional recap of each meeting by the same kind of model: topics, decisions, action
+  items and open questions, with timestamps pointing into the transcript.
 - Launch at login.
 
 ## Requirements
@@ -75,7 +77,7 @@ From the terminal:
 debrief list              # recent recordings and their status
 debrief process           # transcribe the latest recording (or: debrief process 0959)
 debrief process --force   # redo every enabled step
-debrief process 0959 --only enhance   # run one step: transcribe or enhance
+debrief process 0959 --only enhance   # run one step: transcribe, enhance or recap
 debrief pending           # finish everything that is new or failed
 debrief doctor            # check permissions, folders and models
 ```
@@ -91,13 +93,16 @@ debrief config set transcript.dir "~/Notes/Meetings"
 debrief config unset transcript.dir         # back to the default
 ```
 
-### Enhanced transcripts
+### Enhanced transcripts and recaps
 
-Turn it on and give the model a glossary:
+After the local transcript, two optional steps use a language model: `enhance` cleans up
+the transcript, `recap` writes a short summary of the meeting. Turn them on and give the
+model a glossary:
 
 ```bash
 debrief config set enhance.enabled true
 debrief config set enhance.model claude-cli:sonnet   # backend:model
+debrief config set recap.enabled true
 ```
 
 The glossary is a plain Markdown file (`~/.config/debrief/glossary.md` by default)
@@ -113,17 +118,20 @@ that the model reads as context. Write it the way you would brief a new colleagu
 - "get hub" -> GitHub
 ```
 
-How the model edits (what to clean up, how to write numbers and names) is a short
-prompt you can change. It starts as the built-in default:
+What each step does is a short prompt you can change: for `enhance`, what to clean up and
+how to write numbers and names; for `recap`, what the recap contains. Both start as
+built-in defaults:
 
 ```bash
 debrief config prompt enhance            # open your copy in $EDITOR (created from the default)
 debrief config prompt enhance --print    # show the prompt in use
 debrief config prompt enhance --reset    # back to the default
+debrief config prompt recap              # the same for the recap
 ```
 
-The enhanced copy is saved as `<transcript> (enhanced).md` next to the transcript, or
-in `enhance.dir`. Paragraphs the model shortened by half, dropped or padded keep their
+The enhanced copy is saved as `<transcript> (enhanced).md` and the recap as
+`<transcript> (recap).md`, next to the transcript or in `enhance.dir` / `recap.dir`. The
+recap is written from the enhanced transcript when there is one. Paragraphs the model shortened by half, dropped or padded keep their
 original text. `claude-cli:opus` edits noticeably better than `sonnet`, at a higher
 cost against your plan's limits.
 
@@ -139,8 +147,12 @@ cost against your plan's limits.
 | `enhance.enabled` | `false` | After each transcript, let a language model fix terms, names and punctuation. |
 | `enhance.model` | `claude-cli:sonnet` | Model as `backend:model`. Backends: `claude-cli` (needs Claude Code, signed in). |
 | `enhance.effort` | the model's default | Reasoning effort: `low`, `medium`, `high`, `xhigh`, `max`. |
-| `enhance.glossary` | `~/.config/debrief/glossary.md` | Markdown with people, roles and terms. Used if it exists. |
 | `enhance.dir` | next to the transcript | Folder for enhanced transcripts. |
+| `recap.enabled` | `false` | After the transcript, write a short recap of the meeting. |
+| `recap.model` | `claude-cli:sonnet` | Model for the recap, as `backend:model`. |
+| `recap.effort` | the model's default | Reasoning effort for the recap. |
+| `recap.dir` | next to the transcript | Folder for recaps. |
+| `glossary` | `~/.config/debrief/glossary.md` | Markdown with people, roles and terms, used by both steps if it exists. |
 
 ## Credits
 

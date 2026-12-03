@@ -44,6 +44,27 @@ enum TranscriptWriter {
         return lines.joined(separator: "\n")
     }
 
+    /// The recap with front matter pointing back at its transcript.
+    static func renderRecap(
+        _ body: String, transcript: Transcript, context: Context, model: String, transcriptName: String
+    ) -> String {
+        let labels = speakerOrder(transcript).map { transcript.speakers[$0] ?? $0 }
+        var lines = [
+            "---",
+            "date: \(stamp(context.start, "yyyy-MM-dd"))",
+            "time: \"\(stamp(context.start, "HH:mm"))\"",
+            "duration: \"\(clock(context.durationSeconds * 1000))\"",
+            "speakers:",
+        ]
+        lines += labels.map { "  - \(yamlString($0))" }
+        lines += [
+            "transcript: \(yamlString("[[" + transcriptName.replacingOccurrences(of: ".md", with: "") + "]]"))",
+            "recap: \(model)",
+            "---", "", body, "",
+        ]
+        return lines.joined(separator: "\n")
+    }
+
     /// Speaker ids in order of first appearance.
     static func speakerOrder(_ transcript: Transcript) -> [String] {
         var seen: [String] = []

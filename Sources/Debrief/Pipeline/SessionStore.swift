@@ -18,6 +18,7 @@ struct ProcessingState: Codable, Equatable, Sendable {
     var pid: Int32?
     var transcript_path: String?
     var enhanced_path: String? = nil
+    var recap_path: String? = nil
     /// Pipeline steps that finished, in order (see `Step`).
     var completed: [String]? = nil
 

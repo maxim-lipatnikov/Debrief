@@ -6,6 +6,7 @@ import Foundation
 enum Step: String, CaseIterable, Codable, Sendable {
     case transcribe
     case enhance
+    case recap
 }
 
 /// Which steps to run for a session.
@@ -35,17 +36,28 @@ extension Step {
 }
 
 /// Runs the pipeline for one recorded session: the local transcript
-/// (layer 1), then the optional LLM-enhanced copy (layer 2). Progress and
+/// (layer 1), then the optional LLM-enhanced copy (layer 2) and recap
+/// (layer 3). Progress and
 /// results are kept in the session's state, so an interrupted or failed run
 /// resumes from the step that did not finish.
 struct Processor: Sendable {
     let engine: SpeechEngine
     let settings: Config.Transcription
-    var enhancement = Config.Enhancement()
+    var enhancement = Config.LLMStep()
+    var recapping = Config.LLMStep()
+    var glossary = Config.Glossary.none
+
+    /// A processor with the current settings from the config file.
+    static func configured(engine: SpeechEngine) -> Processor {
+        Processor(
+            engine: engine, settings: Config.transcription(), enhancement: Config.enhancement(),
+            recapping: Config.recap(), glossary: Config.glossary())
+    }
 
     struct Outcome: Sendable {
         var transcript: URL?
         var enhanced: URL?
+        var recap: URL?
         var ran: [Step] = []
         /// Enhanced lines where the original was kept.
         var keptOriginal = 0
@@ -71,6 +83,7 @@ struct Processor: Sendable {
     var enabledSteps: [Step] {
         var steps: [Step] = [.transcribe]
         if enhancement.enabled { steps.append(.enhance) }
+        if recapping.enabled { steps.append(.recap) }
         return steps
     }
 
@@ -83,7 +96,8 @@ struct Processor: Sendable {
         var completed = previous?.completedSteps ?? []
         var outcome = Outcome(
             transcript: previous?.transcript_path.map { URL(fileURLWithPath: $0) },
-            enhanced: previous?.enhanced_path.map { URL(fileURLWithPath: $0) }
+            enhanced: previous?.enhanced_path.map { URL(fileURLWithPath: $0) },
+            recap: previous?.recap_path.map { URL(fileURLWithPath: $0) }
         )
         let steps = plan.steps(enabled: enabledSteps, completed: completed)
         guard !steps.isEmpty else { return outcome }
@@ -95,6 +109,7 @@ struct Processor: Sendable {
                 pid: status == .processing ? getpid() : nil,
                 transcript_path: outcome.transcript?.path,
                 enhanced_path: outcome.enhanced?.path,
+                recap_path: outcome.recap?.path,
                 completed: completed.map(\.rawValue)
             )
             try? SessionStore.writeState(state, for: session.dir)
@@ -115,6 +130,8 @@ struct Processor: Sendable {
                     let (path, kept) = try await enhance(session)
                     outcome.enhanced = path
                     outcome.keptOriginal = kept
+                case .recap:
+                    outcome.recap = try await recap(session)
                 }
                 completed.append(step)
                 outcome.ran.append(step)
@@ -185,13 +202,8 @@ struct Processor: Sendable {
         let source = Self.transcriptJSON(session.dir)
         guard let data = try? Data(contentsOf: source) else { throw ProcessError.noTranscript(session.id) }
         let transcript = try JSONDecoder().decode(Transcript.self, from: data)
-        if let missing = enhancement.missingGlossary { throw ProcessError.missingGlossary(missing) }
-        let glossary = try enhancement.glossary.map { try String(contentsOf: $0, encoding: .utf8) }
-
-        let spec = try ModelSpec(parsing: enhancement.model)
-        let name = enhancement.effort.map { "\(spec) (\($0))" } ?? spec.description
         let enhancer = Enhancer(
-            llm: try LLM.backend(for: spec, effort: enhancement.effort), modelName: name, glossary: glossary,
+            llm: try llm(enhancement), modelName: enhancement.label, glossary: try glossaryText(),
             style: Prompts.load("enhance"))
         let result = try await enhancer.enhance(transcript)
         if result.keptOriginal > 0 {
@@ -214,6 +226,46 @@ struct Processor: Sendable {
         return (path, result.keptOriginal)
     }
 
+    // MARK: - recap
+
+    private func recap(_ session: SessionInfo) async throws -> URL {
+        let work = SessionStore.workDir(session.dir)
+        let enhanced = work.appendingPathComponent("transcript.enhanced.json")
+        let source = FileManager.default.fileExists(atPath: enhanced.path) ? enhanced : Self.transcriptJSON(session.dir)
+        guard let data = try? Data(contentsOf: source) else { throw ProcessError.noTranscript(session.id) }
+        let transcript = try JSONDecoder().decode(Transcript.self, from: data)
+
+        let recapper = Recapper(
+            llm: try llm(recapping), instructions: Prompts.load("recap"), glossary: try glossaryText())
+        let body = try await recapper.recap(transcript)
+
+        let meta = try? Self.readMeta(session.dir)
+        let context = Self.context(session, meta: meta ?? nil, captureStatus: nil)
+        let base = transcriptMarkdown(session, start: context.start)
+        let dir = recapping.outputDir ?? base.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let path = dir.appendingPathComponent(Self.siblingName(for: base, suffix: "recap"))
+        let transcriptName = source == enhanced
+            ? Self.enhancedName(for: base) : base.lastPathComponent
+        let text = TranscriptWriter.renderRecap(
+            body, transcript: transcript, context: context, model: recapping.label,
+            transcriptName: transcriptName)
+        try Data(text.utf8).write(to: path, options: .atomic)
+        return path
+    }
+
+    private func llm(_ step: Config.LLMStep) throws -> any LLMBackend {
+        try LLM.backend(for: try ModelSpec(parsing: step.model), effort: step.effort)
+    }
+
+    private func glossaryText() throws -> String? {
+        switch glossary {
+        case .none: return nil
+        case .missing(let url): throw ProcessError.missingGlossary(url)
+        case .file(let url): return try String(contentsOf: url, encoding: .utf8)
+        }
+    }
+
     /// Where the transcript Markdown goes, derived from the settings rather
     /// than a stored path, so a moved session never writes to its old place.
     func transcriptMarkdown(_ session: SessionInfo, start: Date) -> URL {
@@ -225,7 +277,12 @@ struct Processor: Sendable {
 
     /// "2026-12-03 09-59.md" → "2026-12-03 09-59 (enhanced).md".
     static func enhancedName(for transcript: URL) -> String {
-        transcript.deletingPathExtension().lastPathComponent + " (enhanced).md"
+        siblingName(for: transcript, suffix: "enhanced")
+    }
+
+    /// "2026-12-03 09-59.md" + "recap" → "2026-12-03 09-59 (recap).md".
+    static func siblingName(for transcript: URL, suffix: String) -> String {
+        transcript.deletingPathExtension().lastPathComponent + " (\(suffix)).md"
     }
 
     static func transcriptJSON(_ session: URL) -> URL {
