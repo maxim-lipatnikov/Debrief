@@ -257,11 +257,15 @@ final class AppController {
 
     private func renderProcessing() {
         let result: Bool
+        let icon: MenuBarIcon
         switch processingStatus {
-        case .failed, .done: result = true
-        case .idle, .processing: result = false
+        case .idle: (result, icon) = (false, .idle)
+        case .processing: (result, icon) = (false, .processing)
+        case .failed: (result, icon) = (true, .failed)
+        // A success needs no badge: the menu line and the notification say it.
+        case .done: (result, icon) = (true, .idle)
         }
-        menuBar.updateProcessing(StatusText.processing(processingStatus), result: result)
+        menuBar.updateProcessing(StatusText.processing(processingStatus), result: result, icon: icon)
     }
 
     /// Rebuild the menu presentation from capture status plus elapsed time.
