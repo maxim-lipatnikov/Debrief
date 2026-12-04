@@ -7,7 +7,7 @@ import Foundation
 /// Gatekeeper prompt (it may ask again for microphone and system audio,
 /// since the app is not signed by a registered developer).
 enum Updates {
-    static let repo = "maxim-lipatnikov/debrief"
+    static let repo = "maxim-lipatnikov/Debrief"
     static let bundleID = "io.github.maxim-lipatnikov.debrief"
     static let page = URL(string: "https://github.com/\(repo)")!
 

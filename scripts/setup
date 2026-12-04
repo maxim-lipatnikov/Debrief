@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install or update Debrief from the latest GitHub release:
 #
-#   curl -fsSL https://raw.githubusercontent.com/maxim-lipatnikov/debrief/main/scripts/setup | sh
+#   curl -fsSL https://raw.githubusercontent.com/maxim-lipatnikov/Debrief/main/scripts/setup | sh
 #
 # Downloads Debrief.dmg, copies Debrief.app into Applications (replacing an
 # older copy where it is), adds the `debrief` command to ~/.local/bin and
@@ -11,7 +11,7 @@
 set -eu
 
 main() {
-    url="https://github.com/maxim-lipatnikov/debrief/releases/latest/download/Debrief.dmg"
+    url="https://github.com/maxim-lipatnikov/Debrief/releases/latest/download/Debrief.dmg"
     bin_dir="$HOME/.local/bin"
 
     if [ "$(uname -m)" != "arm64" ]; then

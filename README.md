@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/maxim-lipatnikov/debrief/releases/latest"><img src="https://img.shields.io/github/v/release/maxim-lipatnikov/debrief?label=release" alt="Latest release"></a>
+  <a href="https://github.com/maxim-lipatnikov/Debrief/releases/latest"><img src="https://img.shields.io/github/v/release/maxim-lipatnikov/Debrief?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-000000?logo=apple" alt="macOS 15 or later">
   <img src="https://img.shields.io/badge/Apple%20silicon-M1%2B-000000" alt="Apple silicon">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
@@ -42,7 +42,7 @@ of three ways:
 Open Terminal, paste this line, press Return:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maxim-lipatnikov/debrief/main/scripts/setup | sh
+curl -fsSL https://raw.githubusercontent.com/maxim-lipatnikov/Debrief/main/scripts/setup | sh
 ```
 
 It downloads the latest release, puts `Debrief.app` into Applications, adds the
@@ -52,7 +52,7 @@ macOS does not block the first launch.
 ### 2. Download the app
 
 Get `Debrief.dmg` from the
-[latest release](https://github.com/maxim-lipatnikov/debrief/releases/latest), open it
+[latest release](https://github.com/maxim-lipatnikov/Debrief/releases/latest), open it
 and drag Debrief into Applications. Debrief is not signed by a registered Apple
 developer, so the first time you open it macOS refuses:
 
@@ -65,8 +65,8 @@ developer, so the first time you open it macOS refuses:
 Needs the Command Line Tools (`xcode-select --install`):
 
 ```bash
-git clone https://github.com/maxim-lipatnikov/debrief.git
-cd debrief
+git clone https://github.com/maxim-lipatnikov/Debrief.git
+cd Debrief
 scripts/build
 scripts/install
 ```
