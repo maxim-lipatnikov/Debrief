@@ -1,3 +1,4 @@
+import AppKit
 import ArgumentParser
 import Foundation
 
@@ -153,6 +154,47 @@ struct PendingCommand: ParsableCommand {
             }
             await engine.release()
             if failed > 0 { throw ExitCode(1) }
+        }
+    }
+}
+
+struct UpdateCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "update",
+        abstract: "Check for a new version of Debrief and install it."
+    )
+
+    @Flag(name: .long, help: "Only check; do not install.")
+    var check = false
+
+    func run() throws {
+        let checkOnly = check
+        try runBlocking {
+            let current = Updates.current
+            let release = try await Updates.latest()
+            guard Updates.isNewer(release.version, than: current) else {
+                print("Debrief \(current) is up to date.")
+                return
+            }
+            print("Debrief \(release.version) is available (you have \(current)).")
+            for line in Updates.summary(release.notes) { print("  • \(line)") }
+            if checkOnly { return }
+            guard let app = Updates.appBundle else {
+                throw ValidationError("run this through the installed `debrief` command")
+            }
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: Updates.bundleID)
+                .filter { $0.processIdentifier != getpid() }
+            if !others.isEmpty {
+                print("Debrief is running: click Update to \(release.version)… in its menu, or quit it and run this again.")
+                return
+            }
+            print("Installing…")
+            try await Updates.install(release, over: app)
+            print("Installed \(release.version). Starting Debrief.")
+            let open = Process()
+            open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            open.arguments = [app.path]
+            try open.run()
         }
     }
 }

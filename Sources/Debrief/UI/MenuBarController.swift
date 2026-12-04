@@ -23,6 +23,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let launchAtLoginItem: NSMenuItem
     private let toggleItem: NSMenuItem
     let settings = SettingsMenu()
+    let updates = UpdateItem()
 
     var onToggle: (() -> Void)?
     var onOpenFolder: (() -> Void)?
@@ -80,6 +81,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             keyEquivalent: ""
         )
         menu.addItem(launchAtLoginItem)
+        menu.addItem(updates.item)
+        let about = NSMenuItem(title: "About Debrief", action: #selector(aboutClicked), keyEquivalent: "")
+        menu.addItem(about)
 
         let quit = NSMenuItem(
             title: "Quit Debrief",
@@ -89,7 +93,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(quit)
 
         super.init()
-        for item in [toggleItem, openFolder, launchAtLoginItem, quit] {
+        for item in [toggleItem, openFolder, launchAtLoginItem, about, quit] {
             item.target = self
         }
 
@@ -176,7 +180,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         settings.refresh()
+        updates.refresh()
     }
+
+    @objc private func aboutClicked() { About.show() }
 
     @objc private func toggleClicked() { onToggle?() }
     @objc private func openFolderClicked() { onOpenFolder?() }

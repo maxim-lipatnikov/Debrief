@@ -7,7 +7,7 @@ struct Debrief: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "debrief",
         abstract: "Menu bar meeting recorder. Records the microphone and system audio as two tracks.",
-        subcommands: [Run.self, ListCommand.self, ProcessCommand.self, PendingCommand.self, ConfigCommand.self, Doctor.self],
+        subcommands: [Run.self, ListCommand.self, ProcessCommand.self, PendingCommand.self, ConfigCommand.self, UpdateCommand.self, Doctor.self],
         defaultSubcommand: Run.self
     )
 }
@@ -111,6 +111,7 @@ final class AppController {
     private var session: RecordingSession?
     private var captureStatus = RecordingSession.CaptureStatus.allHealthy
     private var ticker: Timer?
+    private var processingNow = false
 
     init(root: URL) {
         self.root = root
@@ -126,6 +127,10 @@ final class AppController {
             Task { [processing = self?.processing] in await processing?.enqueue(dir, plan: plan, manual: true) }
         }
         menuBar.settings.onRelaunch = { [weak self] in self?.relaunch() }
+        menuBar.updates.isRecording = { [weak self] in self?.session != nil }
+        menuBar.updates.isProcessing = { [weak self] in self?.processingNow == true }
+        menuBar.updates.onRelaunch = { [weak self] in self?.relaunch() }
+        menuBar.updates.start()
 
         Task { [processing, root] in
             await processing.setStatusHandler { status in
@@ -214,6 +219,7 @@ final class AppController {
     }
 
     private func showProcessing(_ status: ProcessingQueue.Status) {
+        if case .processing = status { processingNow = true } else { processingNow = false }
         switch status {
         case .idle:
             menuBar.updateProcessing(nil)

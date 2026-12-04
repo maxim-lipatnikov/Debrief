@@ -36,6 +36,9 @@ enum Config {
             key: "mic_voice_processing", kind: .bool, defaultValue: "false", unsetMeaning: nil,
             help: "Apple echo cancellation on the microphone. Turn on for calls on laptop speakers."),
         Setting(
+            key: "updates.check", kind: .bool, defaultValue: "true", unsetMeaning: nil,
+            help: "Look for new versions on GitHub; the menu then offers Update to …"),
+        Setting(
             key: "transcript.enabled", kind: .bool, defaultValue: "true", unsetMeaning: nil,
             help: "Transcribe automatically when a recording stops."),
         Setting(

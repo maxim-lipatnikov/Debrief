@@ -48,8 +48,10 @@ curl -fsSL https://raw.githubusercontent.com/maxim-lipatnikov/debrief/main/scrip
 ```
 
 It downloads the latest release, puts `Debrief.app` into Applications, adds the
-`debrief` command to `~/.local/bin` and starts the app. Run the same line again to
-update.
+`debrief` command to `~/.local/bin` and starts the app.
+
+**Updates.** Debrief checks GitHub for new versions on its own. When one is out, the
+menu shows **Update to …**: one click downloads it, replaces the app and restarts it.
 
 **Or download the app.** Get `Debrief.dmg` from the
 [latest release](https://github.com/maxim-lipatnikov/debrief/releases/latest), open it
@@ -128,6 +130,7 @@ debrief process --force   # redo every enabled step
 debrief process 0959 --only enhance   # run one step: transcribe, enhance or recap
 debrief pending           # finish everything that is new or failed
 debrief doctor            # check permissions, folders and models
+debrief update            # install a new version, if there is one
 ```
 
 ## Configuration
