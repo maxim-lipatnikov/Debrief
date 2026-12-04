@@ -93,8 +93,18 @@ import Testing
         #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "✓ Dec 3, 09:59 · Weekly Sync")
         state.status = .failed
         state.step = "recap"
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "⚠ Dec 3, 09:59 · failed: recap")
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: nil)) == "● Dec 3, 09:59 · new")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "⚠ Dec 3, 09:59 · Recap failed")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: nil)) == "○ Dec 3, 09:59 · Not processed")
+        state.error = "timed out after 600 s\nmore"
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "⚠ Dec 3, 09:59 · Recap failed: Timed out after 600 s")
+        state.status = .processing
+        state.step = "transcribe"
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "∿ Dec 3, 09:59 · Transcribing")
+        state.step = "recap"
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "✎ Dec 3, 09:59 · Writing recap")
+        state.status = .done
+        state.fields = nil
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "✓ Dec 3, 09:59 · Processed")
     }
 
     @MainActor @Test func redoItemsFollowEnabledSteps() {

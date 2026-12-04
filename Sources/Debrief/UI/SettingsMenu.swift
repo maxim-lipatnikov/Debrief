@@ -106,6 +106,7 @@ final class SettingsMenu: NSObject {
         changeRecordings.isEnabled = !isRecording()
         changeRecordings.toolTip = Self.tilde(recordingsRoot())
         speakerName.title = "Your Speaker Name: \(Config.name())…"
+        separation.title = "Speaker Separation: \(Config.transcription().diarizationThreshold)…"
         let transcribing = Self.isOn("transcript", file: file)
         for s in sections {
             let enabled = Self.isOn(s.key, file: file)
@@ -251,17 +252,22 @@ final class SettingsMenu: NSObject {
                 Lower it (e.g. 0.5) if different people are merged into one.
                 Applies to new transcripts; use Recent Recordings ▸ Redo Transcript for old ones.
                 """,
-            value: String(current), placeholder: "0.6")
+            value: String(current), placeholder: "0.6", valid: { Self.separation($0) != nil })
         switch result {
         case .save(let raw):
-            guard let v = Double(raw.replacingOccurrences(of: ",", with: ".")), v > 0, v < 1 else {
-                notifyUser(title: "Debrief: speaker separation", body: "Enter a number between 0 and 1, e.g. 0.6.")
-                return
-            }
+            guard let v = Self.separation(raw) else { return }
             set("transcript.diarization_threshold", String(v))
         case .reset: perform { try Config.file.unset("transcript.diarization_threshold") }
         case .cancel: break
         }
+    }
+
+    /// "0.7" or "0,7" → 0.7; nil unless strictly between 0 and 1.
+    static func separation(_ raw: String) -> Double? {
+        guard let v = Double(raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")),
+            v > 0, v < 1
+        else { return nil }
+        return v
     }
 
     /// The app reads the recordings folder once at launch, so it restarts.
@@ -412,7 +418,6 @@ final class SettingsMenu: NSObject {
     private func perform(_ body: () throws -> Void) {
         do { try body() } catch {
             Log.error("settings: \(error)")
-            notifyUser(title: "Debrief: could not change settings", body: "\(error)")
         }
         refresh()
     }

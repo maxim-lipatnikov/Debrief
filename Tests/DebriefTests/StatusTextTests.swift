@@ -1,0 +1,60 @@
+import Foundation
+import Testing
+
+@testable import Debrief
+
+@Suite struct StatusTextTests {
+    let now: Date = {
+        var c = DateComponents()
+        (c.year, c.month, c.day, c.hour, c.minute) = (2026, 12, 4, 12, 0)
+        return Calendar.current.date(from: c)!
+    }()
+
+    @Test func processingLinesNameTheStepTheMeetingAndTheTime() {
+        let since = now.addingTimeInterval(-42)
+        #expect(StatusText.processing(.idle, now: now) == nil)
+        #expect(
+            StatusText.processing(.processing(session: "2026.12.04-1101", step: .transcribe, since: since, queued: 0), now: now)
+                == "∿ Transcribing 11:01 · 0:42")
+        #expect(
+            StatusText.processing(.processing(session: "2026.12.04-1101", step: .enhance, since: since, queued: 0), now: now)
+                == "✦ Enhancing 11:01 · 0:42")
+        #expect(
+            StatusText.processing(.processing(session: "2026.12.03-0959", step: .recap, since: since, queued: 2), now: now)
+                == "✎ Writing recap · Dec 3, 09:59 · 0:42 · 2 more")
+    }
+
+    @Test func failureLineSaysWhichStepAndWhy() {
+        #expect(
+            StatusText.processing(.failed(session: "2026.12.04-1101", step: .recap, reason: "timed out"), now: now)
+                == "⚠ Recap failed · 11:01: timed out")
+        #expect(
+            StatusText.processing(.failed(session: "2026.12.04-1101", step: nil, reason: "x"), now: now)
+                == "⚠ Processing failed · 11:01: x")
+    }
+
+    @Test func doneLineShowsTheMeetingAndTotalTime() {
+        #expect(
+            StatusText.processing(.done(session: "2026.12.04-1301", took: 222), now: now)
+                == "✓ Processed · 13:01 · 3:42")
+    }
+
+    @Test func durationsAndShortReasons() {
+        #expect(StatusText.duration(3723) == "1:02:03")
+        #expect(StatusText.duration(-5) == "0:00")
+        struct Long: Error, CustomStringConvertible {
+            var description: String { String(repeating: "a", count: 80) + "\nsecond line" }
+        }
+        let reason = ProcessingQueue.reason(Long())
+        #expect(reason.count == 60 && reason.hasSuffix("…"))
+        #expect(ProcessingQueue.reason(Processor.ProcessError.noAudio("x")) == "X has no readable audio")
+    }
+
+    @MainActor @Test func separationAcceptsOnlyNumbersBetweenZeroAndOne() {
+        #expect(SettingsMenu.separation("0,7") == 0.7)
+        #expect(SettingsMenu.separation(" 0.5 ") == 0.5)
+        #expect(SettingsMenu.separation("1") == nil)
+        #expect(SettingsMenu.separation("0") == nil)
+        #expect(SettingsMenu.separation("high") == nil)
+    }
+}

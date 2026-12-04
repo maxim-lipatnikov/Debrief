@@ -106,7 +106,9 @@ struct Processor: Sendable {
     }
 
     @discardableResult
-    func process(_ session: SessionInfo, plan: Plan = .auto) async throws -> Outcome {
+    func process(
+        _ session: SessionInfo, plan: Plan = .auto, onStep: (@Sendable (Step) -> Void)? = nil
+    ) async throws -> Outcome {
         let previous = session.state
         if let previous, previous.status == .processing, let pid = previous.pid, pid != getpid() {
             throw ProcessError.busy(session.id)
@@ -143,6 +145,7 @@ struct Processor: Sendable {
             // Redoing a step makes everything after it stale.
             completed.removeAll { $0.order >= step.order }
             mark(.processing, step: step)
+            onStep?(step)
             do {
                 switch step {
                 case .transcribe:

@@ -18,7 +18,6 @@ final class UpdateItem: NSObject {
     private(set) var state: State = .checking
     private var lastCheck: Date?
     private var timer: Timer?
-    private var notified: String?
 
     /// Set by the app.
     var isRecording: () -> Bool = { false }
@@ -66,10 +65,6 @@ final class UpdateItem: NSObject {
                 let release = try await Updates.latest()
                 if Updates.isNewer(release.version, than: Updates.current) {
                     state = .available(release)
-                    if notified != release.version {
-                        notified = release.version
-                        notifyUser(title: "Debrief \(release.version) is available", body: "Update from the Debrief menu.")
-                    }
                 } else {
                     state = .none(reason: nil)
                 }
@@ -136,7 +131,6 @@ final class UpdateItem: NSObject {
                     // Never cut a recording short: the new version starts next time.
                     state = .none(reason: "Restart Debrief to finish the update.")
                     render()
-                    notifyUser(title: "Debrief \(release.version) is installed", body: "It starts the next time Debrief opens.")
                 } else {
                     onRelaunch?()
                 }

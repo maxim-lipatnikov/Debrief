@@ -29,6 +29,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     var onOpenFolder: (() -> Void)?
     var onToggleLaunchAtLogin: (() -> Void)?
     var onQuit: (() -> Void)?
+    /// Called when the menu closes after showing a result (done or failed).
+    var onResultSeen: (() -> Void)?
+
+    /// The recording line (nil when not recording) and the processing line.
+    /// When only one of them has something to say, it takes the top line.
+    private var recordingLine: String?
+    private var processingLine: String?
+    private var processingResult = false
+    private var resultSeen = false
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -36,7 +45,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        stateLabel = NSMenuItem(title: "idle", action: nil, keyEquivalent: "")
+        stateLabel = NSMenuItem(title: "Idle", action: nil, keyEquivalent: "")
         stateLabel.isEnabled = false
         menu.addItem(stateLabel)
 
@@ -118,33 +127,46 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     func update(_ display: Display, signalWarning: Bool = false) {
         switch display {
         case .idle:
-            stateLabel.title = "idle"
+            recordingLine = nil
             toggleItem.title = "Start Recording"
             statusItem.button?.contentTintColor = nil
         case .recording(let elapsed):
-            stateLabel.title = "● recording · \(elapsed)"
+            recordingLine = "● Recording · \(elapsed)"
             toggleItem.title = "Stop Recording"
             statusItem.button?.contentTintColor = .systemRed
         case .recovering(let track, let elapsed):
-            stateLabel.title = "◐ recovering \(track) · \(elapsed)"
+            recordingLine = "↻ Reconnecting \(track) · \(elapsed)"
             toggleItem.title = "Stop Recording"
             statusItem.button?.contentTintColor = .systemOrange
         case .degraded(let track, let elapsed):
-            stateLabel.title = "⚠ \(track) capture lost · \(elapsed)"
+            recordingLine = "⚠ \(track.capitalized) capture lost · \(elapsed)"
             toggleItem.title = "Stop Recording"
             statusItem.button?.contentTintColor = .systemOrange
         }
         let warn = signalWarning && display != .idle
-        warningLabel.title = warn ? "△ system audio silent" : ""
+        warningLabel.title = warn ? "△ System audio silent" : ""
         warningLabel.isHidden = !warn
+        layoutStatus()
     }
 
-    /// Show transcription progress or failure as a second status line; nil
+    /// Show transcription progress or its result as a second status line; nil
     /// hides it. Independent of recording: a new recording can run while the
     /// previous one is transcribed.
-    func updateProcessing(_ text: String?) {
-        processingLabel.title = text ?? ""
-        processingLabel.isHidden = text == nil
+    func updateProcessing(_ text: String?, result: Bool = false) {
+        processingLine = text
+        processingResult = result && text != nil
+        layoutStatus()
+    }
+
+    private func layoutStatus() {
+        if let recordingLine {
+            stateLabel.title = recordingLine
+            processingLabel.title = processingLine ?? ""
+            processingLabel.isHidden = processingLine == nil
+        } else {
+            stateLabel.title = processingLine ?? "Idle"
+            processingLabel.isHidden = true
+        }
     }
 
     /// Show the launch-at-login state as a checkmark; hidden when not
@@ -181,6 +203,17 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         settings.refresh()
         updates.refresh()
+    }
+
+    // A result stays until the menu has been opened and closed with it shown.
+    func menuWillOpen(_ menu: NSMenu) {
+        resultSeen = processingResult
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        guard resultSeen else { return }
+        resultSeen = false
+        onResultSeen?()
     }
 
     @objc private func aboutClicked() { About.show() }

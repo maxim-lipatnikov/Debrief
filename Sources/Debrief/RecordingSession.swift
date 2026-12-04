@@ -192,7 +192,9 @@ final class RecordingSession {
         guard folder >= 0, !fm.fileExists(atPath: dir.path) else { return dir }
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fcntl(folder, F_GETPATH, &path) != -1 else { return dir }
-        let now = URL(fileURLWithPath: String(cString: path), isDirectory: true)
+        let now = URL(
+            fileURLWithPath: String(decoding: path.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self),
+            isDirectory: true)
         guard fm.fileExists(atPath: now.path) else { return dir }
         do {
             try fm.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true)

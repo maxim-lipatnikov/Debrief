@@ -71,6 +71,7 @@ struct Run: ParsableCommand {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.mainMenu = Self.editMenu()
+        Notifier.start()
 
         let controller = AppController(root: root)
 
@@ -112,6 +113,7 @@ final class AppController {
     private var captureStatus = RecordingSession.CaptureStatus.allHealthy
     private var ticker: Timer?
     private var processingNow = false
+    private var processingStatus = ProcessingQueue.Status.idle
 
     init(root: URL) {
         self.root = root
@@ -119,6 +121,13 @@ final class AppController {
         menuBar.onOpenFolder = { [weak self] in self?.openFolder() }
         menuBar.onToggleLaunchAtLogin = { [weak self] in self?.toggleLaunchAtLogin() }
         menuBar.onQuit = { [weak self] in self?.shutdown() }
+        menuBar.onResultSeen = { [weak self] in
+            guard let self else { return }
+            switch self.processingStatus {
+            case .failed, .done: self.showProcessing(.idle)
+            case .idle, .processing: break
+            }
+        }
         menuBar.update(.idle)
         menuBar.updateLaunchAtLogin(LaunchAtLogin.state)
         menuBar.settings.recordingsRoot = { [root] in root }
@@ -165,7 +174,7 @@ final class AppController {
                 // The session fires this once per degradation episode, so the
                 // user gets one notification, not one per watchdog tick.
                 notifyUser(
-                    title: "Debrief: \(kind.label) capture lost",
+                    title: "\(kind.label.capitalized) capture lost",
                     body: "Recovery failed; the recording will be marked incomplete."
                 )
             }
@@ -175,18 +184,32 @@ final class AppController {
             Log.info("● recording → \(newSession.dir.path)")
         } catch {
             Log.error("recording start failed: \(error)")
-            notifyUser(title: "Debrief: recording failed", body: "\(error)")
+            notifyUser(title: "Recording failed", body: "\(error)")
             return
         }
 
         refreshMenu()
-        // Explicitly .common so the elapsed counter and menu state keep
-        // updating while the menu is open (event-tracking run-loop mode).
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshMenu() }
+        updateTicker()
+    }
+
+    /// A one-second timer while recording or processing, so the elapsed
+    /// times count up. Explicitly .common so they keep updating while the
+    /// menu is open (event-tracking run-loop mode).
+    private func updateTicker() {
+        let needed = session != nil || processingNow
+        if needed, ticker == nil {
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.refreshMenu()
+                    self?.renderProcessing()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            ticker = timer
+        } else if !needed {
+            ticker?.invalidate()
+            ticker = nil
         }
-        RunLoop.main.add(timer, forMode: .common)
-        ticker = timer
     }
 
     private func stopSession() {
@@ -196,51 +219,49 @@ final class AppController {
         Log.info("○ stopped · \(elapsed) · \(result.status.rawValue) · \(session.dir.path)")
         self.session = nil
         captureStatus = .allHealthy
-        ticker?.invalidate()
-        ticker = nil
+        updateTicker()
         menuBar.update(.idle)
 
         switch result.status {
-        case .complete:
+        case .complete, .recovered:
+            // A recovered capture resumed by itself; meta.json records the gap.
             break
-        case .recovered:
-            notifyUser(
-                title: "Debrief: recording recovered",
-                body: "Capture was interrupted and resumed; see meta.json for the gap."
-            )
         case .incomplete:
             notifyUser(
-                title: "Debrief: recording incomplete",
+                title: "Recording incomplete",
                 body: "Part of the session was not captured; see meta.json."
             )
         }
         let dir = result.dir
         guard FileManager.default.fileExists(atPath: dir.appendingPathComponent("meta.json").path) else {
             notifyUser(
-                title: "Debrief: recording lost",
+                title: "Recording lost",
                 body: "The recording folder was deleted while recording, so there is nothing to process.")
             return
         }
         guard dir == session.dir else {
             notifyUser(
-                title: "Debrief: recording folder moved",
-                body: "It was moved to \(dir.path) while recording. Put it back to process it.")
+                title: "Recording folder moved",
+                body: "It was moved to \(dir.path) while recording. Put it back to process it.", open: dir)
             return
         }
         Task { [processing] in await processing.enqueue(dir) }
     }
 
     private func showProcessing(_ status: ProcessingQueue.Status) {
+        processingStatus = status
         if case .processing = status { processingNow = true } else { processingNow = false }
-        switch status {
-        case .idle:
-            menuBar.updateProcessing(nil)
-        case .processing(let id, let queued):
-            menuBar.updateProcessing(
-                queued > 0 ? "processing \(id) · \(queued) queued" : "processing \(id)")
-        case .failed(let id):
-            menuBar.updateProcessing("processing failed · \(id)")
+        renderProcessing()
+        updateTicker()
+    }
+
+    private func renderProcessing() {
+        let result: Bool
+        switch processingStatus {
+        case .failed, .done: result = true
+        case .idle, .processing: result = false
         }
+        menuBar.updateProcessing(StatusText.processing(processingStatus), result: result)
     }
 
     /// Rebuild the menu presentation from capture status plus elapsed time.
@@ -287,7 +308,7 @@ final class AppController {
             try LaunchAtLogin.toggle()
         } catch {
             Log.error("launch at login: \(error)")
-            notifyUser(title: "Debrief: launch at login failed", body: "\(error)")
+            notifyUser(title: "Launch at login failed", body: "\(error)")
         }
         menuBar.updateLaunchAtLogin(LaunchAtLogin.state)
     }

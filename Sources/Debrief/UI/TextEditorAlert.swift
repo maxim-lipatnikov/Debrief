@@ -56,7 +56,10 @@ enum TextFieldAlert {
         case reset
     }
 
-    static func run(title: String, hint: String, value: String, placeholder: String) -> Result {
+    /// `valid`: Save is enabled only while the text passes it.
+    static func run(
+        title: String, hint: String, value: String, placeholder: String, valid: ((String) -> Bool)? = nil
+    ) -> Result {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = hint
@@ -64,16 +67,38 @@ enum TextFieldAlert {
         field.stringValue = value
         field.placeholderString = placeholder
         alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
+        let save = alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Reset to Default")
         alert.window.initialFirstResponder = field
+        let validator = valid.map { Validator(save: save, valid: $0) }
+        field.delegate = validator
+        validator?.check(field)
+        // The field holds its delegate weakly; keep it while the alert is up.
+        defer { withExtendedLifetime(validator) {} }
         NSApp.activate(ignoringOtherApps: true)
         switch alert.runModal() {
         case .alertFirstButtonReturn: return .save(field.stringValue.trimmingCharacters(in: .whitespaces))
         case .alertThirdButtonReturn: return .reset
         default: return .cancel
         }
+    }
+}
+
+/// Keeps Save enabled only while the field's text is valid.
+@MainActor
+private final class Validator: NSObject, NSTextFieldDelegate {
+    let save: NSButton
+    let valid: (String) -> Bool
+    init(save: NSButton, valid: @escaping (String) -> Bool) {
+        self.save = save
+        self.valid = valid
+    }
+
+    func check(_ field: NSTextField) { save.isEnabled = valid(field.stringValue) }
+
+    func controlTextDidChange(_ note: Notification) {
+        (note.object as? NSTextField).map(check)
     }
 }
 

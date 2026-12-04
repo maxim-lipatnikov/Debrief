@@ -47,31 +47,30 @@ enum RecentRecordings {
         return menu
     }
 
-    /// "✓ Dec 3, 09:59 · Data Weekly Sync", "⚠ Dec 2, 16:00 · failed: recap".
+    /// "✓ Dec 3, 09:59 · Weekly Sync", "⚠ Dec 2, 16:00 · Recap failed: Timed out":
+    /// the same symbols and words as the status line at the top of the menu.
     static func title(_ session: SessionInfo) -> String {
         let state = session.state
         let when = date(session.id)
+        let step = state?.step.flatMap(Step.init(rawValue:))
         switch session.status {
         case .done:
-            let name = state?.fields?["title"] ?? state?.fields?.values.sorted().first
-            return "✓ " + ([when] + [name].compactMap { $0 }).joined(separator: " · ")
-        case .processing: return "⟳ \(when) · processing\(state?.step.map { ": \($0)" } ?? "")"
-        case .failed: return "⚠ \(when) · failed\(state?.step.map { ": \($0)" } ?? "")"
-        case .new: return "● \(when) · new"
+            let name = state?.fields?["title"] ?? state?.fields?.values.filter { !$0.isEmpty }.sorted().first
+            return "✓ \(when) · \(name ?? "Processed")"
+        case .processing:
+            let doing = step.map(StatusText.doing) ?? "∿ Processing"
+            let symbol = doing.prefix(1), verb = doing.dropFirst(2)
+            return "\(symbol) \(when) · \(verb)"
+        case .failed:
+            let reason = state?.error.map { ": " + ProcessingQueue.reason($0) } ?? ""
+            return "⚠ \(when) · \(StatusText.failed(step))\(reason)"
+        case .new:
+            return "○ \(when) · Not processed"
         }
     }
 
     /// "2026.12.03-0959" → "Dec 3, 09:59".
-    static func date(_ id: String) -> String {
-        let parse = DateFormatter()
-        parse.locale = Locale(identifier: "en_US_POSIX")
-        parse.dateFormat = "yyyy.MM.dd-HHmm"
-        guard let date = parse.date(from: String(id.prefix(15))) else { return id }
-        let show = DateFormatter()
-        show.locale = Locale(identifier: "en_US_POSIX")
-        show.dateFormat = "MMM d, HH:mm"
-        return show.string(from: date)
-    }
+    static func date(_ id: String) -> String { StatusText.date(id) }
 
     /// "Redo Transcript + Enhance + Recap", "Redo Enhance + Recap", "Redo Recap":
     /// each enabled step and the enabled steps after it.
