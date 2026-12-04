@@ -257,7 +257,7 @@ struct Processor: Sendable {
         let rawName = Self.rawName(session)
         let text = TranscriptWriter.renderRecap(
             body, transcript: transcript, context: Self.context(session), model: recapping.label,
-            transcriptName: outcome.enhanced != nil && hasEnhanced
+            transcriptName: hasEnhanced && outcome.enhanced.map { FileManager.default.fileExists(atPath: $0.path) } == true
                 ? "\(name) (enhanced)" : outcome.transcript?.deletingPathExtension().lastPathComponent ?? rawName,
             fields: outcome.fields ?? [:])
         try Self.write(text, to: path)
