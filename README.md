@@ -1,59 +1,57 @@
-# Debrief
+<p align="center">
+  <img src="Resources/readme/logo.png" width="128" alt="Debrief app icon">
+</p>
 
-A tiny menu bar app for macOS that records your meetings and turns them into
-speaker-labeled transcripts, entirely on your Mac. No bot joins the call, and audio
-never leaves your computer.
+<h1 align="center">Debrief</h1>
 
-> **Status:** early. Recording, on-device transcription, optional LLM clean-up and
-> meeting recaps work today.
+<p align="center">
+  A tiny menu bar app for macOS that records your meetings and turns them into
+  transcripts and recaps in your notes folder. No bot joins the call, and audio never
+  leaves your Mac.
+</p>
 
-## Features
+<p align="center">
+  <a href="https://github.com/maxim-lipatnikov/debrief/releases/latest"><img src="https://img.shields.io/github/v/release/maxim-lipatnikov/debrief?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-15%2B-000000?logo=apple" alt="macOS 15 or later">
+  <img src="https://img.shields.io/badge/Apple%20silicon-M1%2B-000000" alt="Apple silicon">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 
-- One click in the menu bar to start and stop recording.
-- Microphone and system audio are recorded as separate tracks, so "who is me" is
-  always known.
-- Survives device changes: if a track stalls (headphones connected, output device
-  switched), capture recovers on its own and any gap is recorded in `meta.json`.
-- Optional Apple echo cancellation for calls on laptop speakers.
-- On-device transcription when a recording stops: NVIDIA Parakeet TDT 0.6B v3 (25
-  European languages) and speaker diarization of the other side of the call, both via
-  [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine. An
-  hour of audio takes about a minute.
-- Markdown transcripts with front matter and timestamps, ready for Obsidian or any
-  notes folder.
-- Optional clean-up by a language model you already use: Claude Code or Codex with your
-  subscription, or any API with your key (Anthropic, OpenAI, OpenRouter, DeepSeek, a local
-  Ollama…). It turns the raw recognition into readable text — fixes
-  misheard words and terms from your context file, broken sentences and punctuation,
-  removes filler sounds, joins one speaker's lines into paragraphs and names the
-  speakers. Only text is sent, never audio, and the raw
-  transcript is always kept next to the enhanced one.
-- Optional recap of each meeting by the same kind of model: topics, decisions, action
-  items and open questions, with timestamps pointing into the transcript.
-- Launch at login.
+```
+● Start Recording  →  local transcript  →  optional clean-up and recap  →  Markdown notes
+```
 
-## Requirements
-
-- macOS 15 or later on Apple Silicon
-- Xcode or the Command Line Tools (`xcode-select --install`) to build
+- **Works with any call.** Zoom, Meet, Teams, Slack, a phone on speaker: Debrief records
+  your microphone and whatever your Mac plays, as two separate tracks.
+- **Transcribes on your Mac.** Speech recognition and speaker separation run on the
+  Neural Engine. An hour of audio takes about a minute, offline, for free.
+- **Writes a recap, if you want one.** Topics, decisions, action items and open
+  questions, with timestamps pointing into the transcript, by the model you choose: a
+  local one (Ollama, LM Studio) for a fully offline setup, Claude Code or Codex with
+  your subscription, or any API with your key. Only text goes to the model, never audio.
+- **Lands in your notes.** Plain Markdown with front matter, named after what the
+  meeting was about, ready for Obsidian or any folder.
 
 ## Install
 
-Debrief needs a Mac with Apple silicon (M1 or later) and macOS 15 or later.
+Debrief needs a Mac with Apple silicon (M1 or later) and macOS 15 or later. Pick one
+of three ways:
 
-**One command.** Open Terminal, paste this line, press Return:
+### 1. One command (recommended)
+
+Open Terminal, paste this line, press Return:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/maxim-lipatnikov/debrief/main/scripts/setup | sh
 ```
 
 It downloads the latest release, puts `Debrief.app` into Applications, adds the
-`debrief` command to `~/.local/bin` and starts the app.
+`debrief` command to `~/.local/bin` and starts the app. Unlike the download below,
+macOS does not block the first launch.
 
-**Updates.** Debrief checks GitHub for new versions on its own. When one is out, the
-menu shows **Update to …**: one click downloads it, replaces the app and restarts it.
+### 2. Download the app
 
-**Or download the app.** Get `Debrief.dmg` from the
+Get `Debrief.dmg` from the
 [latest release](https://github.com/maxim-lipatnikov/debrief/releases/latest), open it
 and drag Debrief into Applications. Debrief is not signed by a registered Apple
 developer, so the first time you open it macOS refuses:
@@ -62,12 +60,9 @@ developer, so the first time you open it macOS refuses:
 2. Open **System Settings → Privacy & Security**, scroll down to the message about
    Debrief and click **Open Anyway**, then confirm with your password.
 
-This is needed only once (and again after each update).
+### 3. Build from source
 
-On the first recording, macOS asks for access to the **Microphone** and
-**System Audio Recording**. After an update it may ask again.
-
-**From source** (needs the Xcode Command Line Tools):
+Needs the Command Line Tools (`xcode-select --install`):
 
 ```bash
 git clone https://github.com/maxim-lipatnikov/debrief.git
@@ -76,43 +71,45 @@ scripts/build
 scripts/install
 ```
 
-## Usage
+### After installing
 
-Click the menu bar icon → **Start Recording**. When you are done → **Stop Recording**.
-The audio of each session is saved to `~/Recordings/<yyyy.MM.dd-HHmm>/`:
+On the first recording, macOS asks for access to the **Microphone** and **System Audio
+Recording**; after an update it may ask again. The first transcription downloads the
+speech models (about 600 MB) once.
+
+## Updating
+
+Debrief never updates itself without asking. Two ways:
+
+1. **From the menu.** Debrief checks GitHub for new versions every few hours. When one
+   is out, you get a notification and the menu shows **Update to …** with what has
+   changed. One click downloads it, replaces the app and restarts it; during a
+   recording it waits until you stop. While the app is closed, `debrief update` does
+   the same from the terminal.
+2. **By hand.** Install again in any of the ways above: your settings, context and
+   recordings stay as they are.
+
+To stop the checks: `debrief config set updates.check false`.
+
+## Using Debrief
+
+Click the menu bar icon → **Start Recording**. When the call is over → **Stop
+Recording**. Debrief then works through three steps, each with its own submenu where
+you turn it on or off, pick a model and choose its folder:
+
+| Step | What it does | Done by | Default |
+|---|---|---|---|
+| **Transcribe** | Speech to text, with speakers separated | built-in, on your Mac | on |
+| **Enhance** | Cleans up the transcript: misheard terms, punctuation, filler words, speaker names | the model you choose | off |
+| **Recap** | Summary, decisions, action items, open questions | the model you choose | off |
+
+**Recent Recordings** opens a meeting's files or runs a step again. Files land in
+`~/Documents/Debrief/`, one folder per step:
 
 ```
-mic.caf       your microphone
-system.caf    everything your Mac plays (the other side of the call)
-meta.json     timing, track segments and capture health
-```
-
-The text goes to `~/Documents/Debrief/`, one folder per step, each configurable:
-
-```
-Transcripts/  2026-12-03 09-59.md
-Enhanced/     2026-12-03 09-59 (enhanced).md
-Recaps/       2026-12-03 09-59 (recap).md
-```
-
-All three files follow one name template (menu → **Edit File Name…**). `{date}` and
-`{time}` always work. Any other `{field}` is filled by the language model, so the files
-can carry what the meeting was about: put the field in the template and say in one line
-what it means. A field without a description stays empty.
-
-```
-Template:  {date} {time} {title}
-Fields:    title: 2-5 words on what the meeting was about
-Result:    2026-12-03 09-59 Release planning.md
-```
-
-The fields are filled by whichever model step runs first, Enhance or Recap, as part of
-its usual request; with both off, files are named by date and time only. The transcript
-is written as soon as recognition ends, named by date and time, and renamed once a model
-step has named the meeting. From the terminal:
-
-```bash
-debrief config set file_name "{date} {time} {title}"
+Transcripts/  2026-12-03 09-59 Release planning.md
+Enhanced/     2026-12-03 09-59 Release planning (enhanced).md
+Recaps/       2026-12-03 09-59 Release planning (recap).md
 ```
 
 A transcript looks like this:
@@ -123,47 +120,18 @@ A transcript looks like this:
 **Speaker 1** [0:12]: Sure. Revenue is up eight percent.
 ```
 
-The first transcription downloads the speech models (about 600 MB) once.
+The audio stays in `~/Recordings/<yyyy.MM.dd-HHmm>/`: `mic.caf` (you), `system.caf`
+(everything your Mac played) and `meta.json` (timing and capture health). If a track
+stalls (headphones connected, output device switched), capture recovers on its own and
+the gap is noted in `meta.json`. For calls on laptop speakers, turn on **Echo
+Cancellation** so the other side does not leak into your microphone track.
 
-Everything below can also be done from the menu: each step (**Transcribe**, **Enhance**, **Recap**)
-has a submenu to turn it on or off and change its settings, and **Recent Recordings** opens a meeting's files or processes it again. From the
-terminal:
+### Context
 
-```bash
-debrief list              # recent recordings and their status
-debrief process           # transcribe the latest recording (or: debrief process 0959)
-debrief process --force   # redo every enabled step
-debrief process 0959 --only enhance   # run one step: transcribe, enhance or recap
-debrief pending           # finish everything that is new or failed
-debrief doctor            # check permissions, folders and models
-debrief update            # install a new version, if there is one
-```
-
-## Configuration
-
-Settings live in `~/.config/debrief/config.json` and can be changed from the terminal:
-
-```bash
-debrief config                              # show all settings and their defaults
-debrief config set name "Alex"              # label for your own lines
-debrief config set transcript.dir "~/Notes/Meetings"
-debrief config unset transcript.dir         # back to the default
-```
-
-### Enhanced transcripts and recaps
-
-After the local transcript, two optional steps use a language model: `enhance` cleans up
-the transcript, `recap` writes a short summary of the meeting. Turn them on and give the
-model some context:
-
-```bash
-debrief config set enhance.enabled true
-debrief config set enhance.model claude-cli:sonnet   # provider:model
-debrief config set recap.enabled true
-```
-
-The context file is plain Markdown (`~/.config/debrief/context.md` by default) that both
-steps read. Write it the way you would brief a new colleague (menu → **Edit Context…**):
+Both model steps read a context file: plain Markdown that helps the model get names
+and words right (menu → **Edit Context…**). Put in it who takes part in your meetings,
+the terms and product names you use, and the words speech recognition tends to
+mishear, with how they should be written:
 
 ```markdown
 ## People
@@ -172,69 +140,171 @@ steps read. Write it the way you would brief a new colleague (menu → **Edit Co
 
 ## Terms
 - Atlas: our internal reporting tool
+- Kubernetes, often shortened to "k8s"
+
+## Often misheard
 - "get hub" -> GitHub
+- "jera", "jeera" -> Jira
 ```
 
-What each step does is a short prompt you can change: for `enhance`, what to clean up and
-how to write numbers and names; for `recap`, what the recap contains. Both start as
-built-in defaults:
+### File names
 
-```bash
-debrief config prompt enhance            # open your copy in $EDITOR (or: menu → Edit Prompt…)
-debrief config prompt enhance --print    # show the prompt in use
-debrief config prompt enhance --reset    # back to the default
-debrief config prompt recap              # the same for the recap
+All files of a meeting follow one name template (menu → **Edit File Name…**): the
+template itself, plus a one-line description for each field the model should fill.
+
+- `{date}` and `{time}` always work.
+- Any other field in braces is filled by the model, but only if it has a description.
+- Fields are filled by Enhance or Recap, whichever runs first, inside its usual
+  request: no extra calls. With both off, only `{date}` and `{time}` are used.
+
+For example:
+
+| Template | Descriptions | File name |
+|---|---|---|
+| `{date} {time} {title}` | `title: 2-5 words on what the meeting was about` | `2026-12-03 09-59 Release planning.md` |
+| `{date} {time} {title}` | none | `2026-12-03 09-59.md` |
+| `{date} {time} {title} {participants}` | `title: 2-5 words on what the meeting was about` | `2026-12-03 09-59 Release planning.md` |
+| `{date} {time} {title} {participants}` | `title: …` and `participants: first names of everyone who spoke` | `2026-12-03 09-59 Release planning Sam, Priya.md` |
+
+The transcript is written as soon as recognition ends, named by date and time, and
+renamed once the meeting has a name.
+
+### Prompts
+
+What Enhance and Recap do is a short prompt you can change to fit how you work (menu →
+**Edit Prompt…**): for Enhance, what to clean up and how to write numbers and names; for
+Recap, what the recap contains and how it is laid out. Both start as the defaults below
+and can be reset to them. The part that tells the model how to read the transcript and
+format its answer is built in, so your edits change what is written, not how Debrief
+reads it.
+
+<details>
+<summary>Default Enhance prompt</summary>
+
+```
+Produce a clean verbatim transcript:
+- Keep the meeting's language, including switches between languages mid-sentence.
+- Fix misheard and non-existent words using the conversation, the topic and the context.
+- Spell names of products, companies and technical terms as they are usually written ("get hub" -> "GitHub"). Keep slang as it is spoken.
+- Write numbers as digits ("thirty percent" -> "30%").
+- Remove filler sounds (uh, um), stutters, repetitions and false starts. Keep filler words (like, you know).
+- Fix grammar and punctuation, keeping the speaker's own words and style.
+
+Name a speaker only when the conversation or the context makes it clear. Write names as the context writes them, otherwise as they are spoken.
 ```
 
-### Models
+</details>
 
-A step's model is written `provider:model`. Command-line tools you are signed in to are
-found on their own: `claude-cli` (Claude Code) and `codex-cli` (Codex). APIs are added
-with their key, which goes into the macOS Keychain, not the config file. In the menu bar:
-**Model ▸ Manage Models…**; from the terminal:
+<details>
+<summary>Default Recap prompt</summary>
+
+```
+Write a short recap of the meeting for someone who missed it.
+
+**Participants:** names
+**Topics:** comma-separated
+
+### Discussed
+**Topic** [m:ss]: 2-4 sentences with the substance and key facts, not a retelling of the dialogue.
+
+### Decisions
+- ...
+
+### Action items
+- Owner: task (deadline if mentioned)
+
+### Open questions
+- ...
+
+Write in the language of the meeting. Skip empty sections. Up to 500 words: a short meeting gets a short recap. No intro or comments.
+```
+
+</details>
+
+`debrief config prompt recap --print` shows the prompt in use.
+
+## Models
+
+A step's model is written `provider:model`. Command-line tools you are signed in to
+are found on their own: `claude-cli` (Claude Code) and `codex-cli` (Codex), billed to
+your subscription. APIs are added with their key, which goes into the macOS Keychain,
+not the config file (menu: **Model ▸ Manage Models…**).
+
+Known APIs: `anthropic`, `openai`, `openrouter`, `deepseek`, `mistral`, `groq`,
+`ollama`, `lmstudio`. Any other API that speaks the OpenAI chat completions protocol
+works with `--base-url`. A local server such as Ollama keeps even the text on your Mac.
+
+Which model to use is a trade-off: a stronger model cleans up and summarizes better, at
+a higher cost or a bigger share of your plan's limits. One way to split it: a lighter
+model for Enhance, which rewrites the whole transcript (for example Sonnet or Haiku),
+and a stronger one for Recap, which decides what mattered (for example Opus). A
+transcript plus a recap is often all you need; Enhance is for when you want the full
+text cleaned up too.
+
+## Command line
+
+Everything in the menu can also be done from the terminal:
 
 ```bash
+debrief list                          # recent recordings and their status
+debrief process                       # process the latest recording (or: debrief process 0959)
+debrief process 0959 --only recap     # run one step: transcribe, enhance or recap
+debrief process --force               # redo every enabled step
+debrief pending                       # finish everything that is new or failed
+debrief doctor                        # check permissions, folders and models
+debrief update                        # install a new version, if there is one
+
+debrief config                        # show all settings and their defaults
+debrief config set recap.enabled true
+debrief config set recap.model claude-cli:opus
+debrief config unset transcript.dir   # back to the default
+debrief config prompt recap           # edit the recap prompt in $EDITOR (--print, --reset)
+
 debrief config provider                                  # providers, their state and models
 debrief config provider add openrouter --model deepseek/deepseek-chat
-debrief config provider add anthropic                    # Opus, Sonnet and Haiku
 debrief config provider add ollama --model qwen3         # a local model, no key
 debrief config provider add work --base-url https://llm.example.com/v1 --model big
-debrief config set enhance.model openrouter:deepseek/deepseek-chat
 ```
 
-Known APIs: `anthropic`, `openai`, `openrouter`, `deepseek`, `mistral`, `groq`, `ollama`,
-`lmstudio`. Any other API that speaks the OpenAI chat completions protocol works with
-`--base-url`. With an API, the transcript text goes to that service; audio never does.
-
-The recap is written from the enhanced transcript when there is one. Paragraphs the model shortened by half, dropped or padded keep their
-original text. `claude-cli:opus` edits noticeably better than `sonnet`, at a higher
-cost against your plan's limits.
+Settings live in `~/.config/debrief/config.json`:
 
 | Setting | Default | What it does |
 |---|---|---|
 | `name` | `Me` | How your own lines (the microphone track) are labeled. |
 | `recordings_dir` | `~/Recordings` | Where recordings are saved. |
-| `launch_at_login` | `false` | Start Debrief when you log in. |
-| `mic_voice_processing` | `false` | Apple echo cancellation on the microphone. Turn it on if you take calls on laptop speakers; otherwise the other side leaks into your microphone track. |
+| `mic_voice_processing` | `false` | Echo cancellation on the microphone, for calls on laptop speakers. |
+| `updates.check` | `true` | Look for new versions on GitHub. |
 | `transcript.enabled` | `true` | Transcribe automatically when a recording stops. |
 | `transcript.dir` | `~/Documents/Debrief/Transcripts` | Folder for transcripts. |
 | `transcript.diarization_threshold` | `0.6` | Speaker separation: raise it if one person is split into several speakers, lower it if different people are merged. |
-| `enhance.enabled` | `false` | After each transcript, let a language model fix terms, names and punctuation. |
-| `enhance.model` | `claude-cli:sonnet` | Model as `provider:model` (see Models). |
-| `enhance.effort` | the model's default | Reasoning effort, in the provider's levels: Claude `low`…`max`, Codex `minimal`…`xhigh`, OpenAI and OpenRouter `low`…`high`; most other APIs have none. |
+| `enhance.enabled` | `false` | Clean up each transcript with a language model. |
+| `enhance.model` | `claude-cli:sonnet` | Model as `provider:model`. |
+| `enhance.effort` | the model's default | Reasoning effort, in the provider's levels: Claude `low`…`max`, Codex `minimal`…`xhigh`, OpenAI and OpenRouter `low`…`high`. |
 | `enhance.dir` | `~/Documents/Debrief/Enhanced` | Folder for enhanced transcripts. |
-| `recap.enabled` | `false` | After the transcript, write a short recap of the meeting. |
-| `recap.model` | `claude-cli:sonnet` | Model for the recap, as `provider:model`. |
+| `recap.enabled` | `false` | Write a recap of each meeting. |
+| `recap.model` | `claude-cli:sonnet` | Model for the recap. |
 | `recap.effort` | the model's default | Reasoning effort for the recap. |
 | `recap.dir` | `~/Documents/Debrief/Recaps` | Folder for recaps. |
-| `file_name` | `{date} {time}` | Name of transcripts, enhanced transcripts and recaps; `{date}`, `{time}` and any `{field}` the model fills. |
-| `file_fields` | `title` | What each model-filled field means, as `{"title": "2-5 words…"}`; edited in the File Name window. |
-| `context` | `~/.config/debrief/context.md` | Markdown with people, roles and terms, used by both steps if it exists. |
+| `file_name` | `{date} {time}` | Name template of a meeting's files. |
+| `file_fields` | `title` | What each model-filled field means; edited in the File Name window. |
+| `context` | `~/.config/debrief/context.md` | The context file both model steps read. |
+
+## Privacy
+
+- Audio never leaves your Mac. Recording and transcription are local.
+- Enhance and Recap are off until you turn them on. Then the transcript text, your
+  context file and the prompt go to the model you chose, and nothing else.
+- Claude Code and Codex run in an empty folder, without tools, your settings, MCP
+  servers or API keys: a call sees only the meeting and is billed to your subscription.
+- No accounts, analytics or telemetry. The only other request is the update check to
+  GitHub, which you can turn off (`updates.check`).
 
 ## Credits
 
 The recording engine is based on [quill](https://github.com/humanitas-labs/quill) by
-Humanitas Labs.
+Humanitas Labs. Speech recognition and speaker separation by
+[FluidAudio](https://github.com/FluidInference/FluidAudio), with NVIDIA Parakeet TDT
+0.6B v3 (25 European languages).
 
 ## License
 
