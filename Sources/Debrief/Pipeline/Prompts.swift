@@ -40,7 +40,7 @@ enum Prompts {
     static let enhanceDefault = """
         Produce a clean verbatim transcript:
         - Keep the meeting's language, including switches between languages mid-sentence.
-        - Fix misheard and non-existent words using the conversation, the topic and the glossary.
+        - Fix misheard and non-existent words using the conversation, the topic and the context.
         - Spell names of products, companies and technical terms as they are usually written \
         ("get hub" -> "GitHub"). Keep slang as it is spoken.
         - Write numbers as digits ("thirty percent" -> "30%").
@@ -48,11 +48,11 @@ enum Prompts {
         words (like, you know).
         - Fix grammar and punctuation, keeping the speaker's own words and style.
 
-        Name a speaker only when the conversation or the glossary makes it clear. Write names \
-        as the glossary writes them, otherwise as they are spoken.
+        Name a speaker only when the conversation or the context makes it clear. Write names \
+        as the context writes them, otherwise as they are spoken.
 
         File name fields, when asked for: title is 2-5 words on what the meeting was about; if \
-        the glossary names this meeting, use that name.
+        the context names this meeting, use that name.
         """
 
     /// What the recap contains and how it looks. The model sees the

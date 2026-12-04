@@ -125,6 +125,20 @@ final class FakeRecorder: TrackRecorder, @unchecked Sendable {
         #expect(meta.tracks[0].interruptions.isEmpty)
     }
 
+    @Test func folderMovedWhileRecordingIsPutBack() throws {
+        let session = try makeSession()
+        try session.start()
+        tick(session, at: 1000)
+        let trash = root.appendingPathComponent("trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: session.dir, to: trash.appendingPathComponent("moved"))
+
+        time.ms = 2000
+        let result = session.stop()
+        #expect(result.dir == session.dir)
+        #expect(try readMeta(session).schema_version == 2)
+    }
+
     @Test func testStallRotatesOnceAndRecoversWithoutTouchingOtherTrack() throws {
         let session = try makeSession()
         try session.start()

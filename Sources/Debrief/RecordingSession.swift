@@ -31,6 +31,8 @@ final class RecordingSession {
 
     /// What stop() hands back so the app can warn before transcription.
     struct StopResult {
+        /// Where the recording is now: the session folder, or wherever it
+        /// was moved during the recording when it could not be put back.
         let dir: URL
         let status: TrackStatus
     }
@@ -66,6 +68,10 @@ final class RecordingSession {
     private var watchdog: Timer?
     private var live = false
     private var lastPublished = CaptureStatus.allHealthy
+    /// The session folder, held open: if it is moved while recording (to
+    /// the Trash, say) the open audio files move with it, and this still
+    /// finds it.
+    private let folder: Int32
 
     private static let folderFormat: DateFormatter = {
         let f = DateFormatter()
@@ -93,6 +99,7 @@ final class RecordingSession {
         }
         try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: true)
         dir = candidate
+        folder = open(candidate.path, O_EVTONLY)
 
         self.policy = policy
         // System first: its TCC prompt and tap construction are the likelier
@@ -159,6 +166,7 @@ final class RecordingSession {
         }
         trackMetas.sort { $0.kind == .mic && $1.kind != .mic }
 
+        let home = settleFolder()
         let ended = Date()
         let iso = ISO8601DateFormatter()
         let meta = SessionMeta(
@@ -170,11 +178,35 @@ final class RecordingSession {
             tracks: trackMetas
         )
         do {
-            try meta.write(to: dir)
+            try meta.write(to: home)
         } catch {
             Log.error("meta.json write failed: \(error)")
         }
-        return StopResult(dir: dir, status: worst)
+        return StopResult(dir: home, status: worst)
+    }
+
+    /// Where the session folder is now. When it was moved while recording,
+    /// it is put back if its place is free, otherwise left where it is.
+    private func settleFolder() -> URL {
+        let fm = FileManager.default
+        guard folder >= 0, !fm.fileExists(atPath: dir.path) else { return dir }
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(folder, F_GETPATH, &path) != -1 else { return dir }
+        let now = URL(fileURLWithPath: String(cString: path), isDirectory: true)
+        guard fm.fileExists(atPath: now.path) else { return dir }
+        do {
+            try fm.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.moveItem(at: now, to: dir)
+            Log.warning("the recording folder was moved to \(now.path) while recording; moved it back")
+            return dir
+        } catch {
+            Log.error("the recording folder was moved to \(now.path) and could not be moved back: \(error)")
+            return now
+        }
+    }
+
+    deinit {
+        if folder >= 0 { close(folder) }
     }
 
     /// One watchdog pass. Internal so orchestration tests can drive time

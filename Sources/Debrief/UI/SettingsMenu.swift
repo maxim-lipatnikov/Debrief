@@ -29,7 +29,7 @@ final class SettingsMenu: NSObject {
     let echo = NSMenuItem(title: "Echo Cancellation", action: nil, keyEquivalent: "")
     /// Transcribe, Enhance, Recap: one main-menu item each.
     var stepItems: [NSMenuItem] { sections.map(\.parent) }
-    /// File name and glossary: shared by both model steps.
+    /// File name and context: shared by both model steps.
     let generalItems: [NSMenuItem]
     private let sections: [Section]
     private let speakerName: NSMenuItem
@@ -73,8 +73,8 @@ final class SettingsMenu: NSObject {
         }
         generalItems = [
             NSMenuItem(title: "Edit File Name…", action: nil, keyEquivalent: ""),
-            NSMenuItem(title: "Edit Glossary…", action: nil, keyEquivalent: ""),
-            NSMenuItem(title: "Open Glossary Folder", action: nil, keyEquivalent: ""),
+            NSMenuItem(title: "Edit Context…", action: nil, keyEquivalent: ""),
+            NSMenuItem(title: "Open Context Folder", action: nil, keyEquivalent: ""),
         ]
         super.init()
         recent.submenu = NSMenu()
@@ -84,8 +84,8 @@ final class SettingsMenu: NSObject {
         var actions: [(NSMenuItem, Selector)] = [
             (changeRecordings, #selector(chooseRecordingsFolder)), (echo, #selector(toggleEcho)),
             (speakerName, #selector(editSpeakerName)), (separation, #selector(editSeparation)),
-            (generalItems[0], #selector(editFileName)), (generalItems[1], #selector(editGlossary)),
-            (generalItems[2], #selector(openGlossaryFolder)),
+            (generalItems[0], #selector(editFileName)), (generalItems[1], #selector(editContext)),
+            (generalItems[2], #selector(openContextFolder)),
         ]
         for s in sections {
             actions += [
@@ -287,8 +287,8 @@ final class SettingsMenu: NSObject {
         NSWorkspace.shared.open(url)
     }
 
-    @objc private func openGlossaryFolder() {
-        perform { NSWorkspace.shared.activateFileViewerSelecting([try Glossary.ensureFile()]) }
+    @objc private func openContextFolder() {
+        perform { NSWorkspace.shared.activateFileViewerSelecting([try ContextFile.ensureFile()]) }
     }
 
     static func effortTitle(_ effort: String) -> String {
@@ -369,12 +369,12 @@ final class SettingsMenu: NSObject {
         let result = TextFieldAlert.run(
             title: "File Name",
             hint: """
-                Name of enhanced transcripts and recaps. {date} and {time} come from the recording; \
-                any other {field}, such as {title} or {participants}, is filled by the model.
+                Name of transcripts, enhanced transcripts and recaps. {date} and {time} come from \
+                the recording; any other {field}, such as {title} or {participants}, is filled by the model.
 
                 Example: {date} {time} {title} → 2026-12-03 09-59 Release planning
 
-                Raw transcripts are always named {date} {time}.
+                A transcript is named {date} {time} until Enhance or Recap names the meeting.
                 """,
             value: Config.fileName().template, placeholder: FileName.defaultTemplate)
         switch result {
@@ -384,12 +384,12 @@ final class SettingsMenu: NSObject {
         }
     }
 
-    @objc private func editGlossary() {
+    @objc private func editContext() {
         perform {
-            let url = try Glossary.ensureFile()
+            let url = try ContextFile.ensureFile()
             let text = try String(contentsOf: url, encoding: .utf8)
             let result = TextEditorAlert.run(
-                title: "Glossary",
+                title: "Context",
                 hint: "People, roles and terms both model steps should know. Text inside <!-- --> "
                     + "is not sent. Saved to " + Self.tilde(url) + ".",
                 text: text)
@@ -413,12 +413,12 @@ final class SettingsMenu: NSObject {
 
 }
 
-/// The glossary file, created from a short template when it does not exist.
-enum Glossary {
+/// The context file, created from a short template when it does not exist.
+enum ContextFile {
     static let template = """
-        # Glossary
+        # Context
 
-        <!-- Context for the language model: who is who and what words mean.
+        <!-- What the language model should know: who is who and what words mean.
         Write it the way you would brief a new colleague. Examples:
 
         ## People
@@ -446,10 +446,10 @@ enum Glossary {
 
     static func ensureFile() throws -> URL {
         let url: URL
-        switch Config.glossary() {
+        switch Config.contextFile() {
         case .file(let existing): return existing
         case .missing(let configured): url = configured
-        case .none: url = Config.expandFile(Config.defaultGlossary)
+        case .none: url = Config.expandFile(Config.defaultContext)
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(template.utf8).write(to: url, options: .withoutOverwriting)

@@ -44,7 +44,7 @@ enum Config {
         Setting(
             key: "transcript.dir", kind: .path, defaultValue: "~/Documents/Debrief/Transcripts",
             unsetMeaning: nil,
-            help: "Folder for transcripts, named YYYY-MM-DD HH-mm.md."),
+            help: "Folder for transcripts, named by file_name."),
         Setting(
             key: "transcript.diarization_threshold", kind: .number, defaultValue: "0.6",
             unsetMeaning: nil,
@@ -79,13 +79,13 @@ enum Config {
             help: "Folder for recaps, named like the transcript plus \" (recap)\"."),
         Setting(
             key: "file_name", kind: .text, defaultValue: FileName.defaultTemplate, unsetMeaning: nil,
-            help: "Name of enhanced transcripts and recaps: {date} and {time} of the recording, plus any {field} the model fills, e.g. \"{date} {time} {title}\". Raw transcripts are always \"{date} {time}\"."),
+            help: "Name of transcripts, enhanced transcripts and recaps: {date} and {time} of the recording, plus any {field} the model fills, e.g. \"{date} {time} {title}\". A transcript is \"{date} {time}\" until a model step names the meeting."),
         Setting(
-            key: "glossary", kind: .path, defaultValue: defaultGlossary, unsetMeaning: nil,
+            key: "context", kind: .path, defaultValue: defaultContext, unsetMeaning: nil,
             help: "Markdown file with people, roles and terms the model should know. Used if it exists."),
     ]
 
-    static let defaultGlossary = "~/.config/debrief/glossary.md"
+    static let defaultContext = "~/.config/debrief/context.md"
 
     static func setting(_ key: String) -> Setting? {
         settings.first { $0.key == key }
@@ -160,19 +160,32 @@ enum Config {
         FileName(file.string("file_name") ?? FileName.defaultTemplate)
     }
 
-    /// The glossary shared by the LLM steps.
-    enum Glossary: Sendable {
+    /// The context shared by the LLM steps.
+    enum ContextSource: Sendable {
         case none
         case file(URL)
         /// The user configured a path that does not exist.
         case missing(URL)
     }
 
-    static func glossary() -> Glossary {
-        let configured = file.string("glossary")
-        let url = expandFile(configured ?? defaultGlossary)
+    static func contextFile() -> ContextSource {
+        migrateGlossary()
+        let configured = file.string("context")
+        let url = expandFile(configured ?? defaultContext)
         if FileManager.default.fileExists(atPath: url.path) { return .file(url) }
         return configured != nil ? .missing(url) : .none
+    }
+
+    /// Early versions called the context the glossary (`glossary.md`, the
+    /// `glossary` key): carry both over, never replacing an existing context.
+    static func migrateGlossary(file: ConfigFile = Config.file, folder: URL = expandFile(defaultContext).deletingLastPathComponent()) {
+        if let old = file.string("glossary") {
+            if file.string("context") == nil { try? file.setRaw("context", old) }
+            try? file.setRaw("glossary", nil)
+        }
+        let old = folder.appendingPathComponent("glossary.md"), new = folder.appendingPathComponent("context.md")
+        let fm = FileManager.default
+        if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) { try? fm.moveItem(at: old, to: new) }
     }
 
     static let defaultRoot = FileManager.default.homeDirectoryForCurrentUser

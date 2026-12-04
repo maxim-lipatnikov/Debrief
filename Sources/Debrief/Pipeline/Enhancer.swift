@@ -7,7 +7,7 @@ import Foundation
 ///
 /// The system prompt has three parts: a fixed protocol (input and output
 /// format, what must never change), the editable style instructions
-/// (`Prompts`, default or the user's copy) and the user's glossary.
+/// (`Prompts`, default or the user's copy) and the user's context.
 ///
 /// The raw transcript is never changed. Every edited paragraph is checked
 /// against its original: a missing one, or one whose length changed too much
@@ -16,7 +16,7 @@ struct Enhancer: Sendable {
     let llm: any LLMBackend
     let modelName: String
     /// Free-form Markdown about people, roles and vocabulary.
-    let glossary: String?
+    let context: String?
     /// How to edit and how to write names; see `Prompts.enhanceDefault`.
     var style: String = Prompts.enhanceDefault
     /// `file_name` fields for the model to fill, e.g. ["title"].
@@ -41,7 +41,7 @@ struct Enhancer: Sendable {
         Log.info("enhance: \(utterances.count) lines in one call with \(modelName)")
 
         let me = transcript.speakers[TranscriptBuilder.meId] ?? "Me"
-        let system = Self.systemPrompt(me: me, style: style, glossary: glossary, fields: fields)
+        let system = Self.systemPrompt(me: me, style: style, context: context, fields: fields)
         let reply = try await withRetry { try await llm.complete(system: system, prompt: Self.render(utterances)) }
         let corrected = Self.parseCorrections(reply)
         let names = Self.parseNames(reply, ids: remote)
@@ -177,9 +177,9 @@ struct Enhancer: Sendable {
             """
     }
 
-    /// The fixed protocol around the editable style and the glossary. The
+    /// The fixed protocol around the editable style and the context. The
     /// protocol is what the parsing above relies on, so it is not editable.
-    static func systemPrompt(me: String, style: String, glossary: String?, fields: [String] = []) -> String {
+    static func systemPrompt(me: String, style: String, context: String?, fields: [String] = []) -> String {
         var prompt = """
             You edit an automatic speech recognition transcript of a meeting into clean, readable \
             text and identify who is speaking.
@@ -203,8 +203,8 @@ struct Enhancer: Sendable {
             ## How to edit
             """
         prompt += "\n\n" + style.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let glossary, !glossary.isEmpty {
-            prompt += "\n\n## Glossary and context\n\n" + glossary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let context, !context.isEmpty {
+            prompt += "\n\n## Context\n\n" + context.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return prompt
     }

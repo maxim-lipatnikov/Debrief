@@ -1,6 +1,6 @@
 import AppKit
 
-/// A Debrief window for editing a longer text (a prompt, the glossary), in
+/// A Debrief window for editing a longer text (a prompt, the context), in
 /// the same style as Edit File Name: the text, a hint, and buttons.
 @MainActor
 enum TextEditorAlert {

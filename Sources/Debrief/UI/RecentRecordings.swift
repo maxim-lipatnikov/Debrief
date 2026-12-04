@@ -73,11 +73,11 @@ enum RecentRecordings {
         return show.string(from: date)
     }
 
-    /// "Redo Transcript + Enhanced + Recap", "Redo Enhanced + Recap", "Redo Recap":
+    /// "Redo Transcript + Enhance + Recap", "Redo Enhance + Recap", "Redo Recap":
     /// each enabled step and the enabled steps after it.
     static func redoItems(enhance: Bool, recap: Bool) -> [(Step, String)] {
         let names: [(Step, String)] =
-            [(.transcribe, "Transcript")] + (enhance ? [(.enhance, "Enhanced")] : []) + (recap ? [(.recap, "Recap")] : [])
+            [(.transcribe, "Transcript")] + (enhance ? [(.enhance, "Enhance")] : []) + (recap ? [(.recap, "Recap")] : [])
         return names.indices.map { i in
             (names[i].0, "Redo " + names[i...].map(\.1).joined(separator: " + "))
         }

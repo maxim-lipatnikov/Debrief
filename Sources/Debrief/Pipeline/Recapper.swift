@@ -8,13 +8,13 @@ struct Recapper: Sendable {
     /// The `recap` prompt: what to write and in which format.
     var instructions: String = Prompts.recapDefault
     /// Free-form Markdown about people, roles and vocabulary.
-    let glossary: String?
+    let context: String?
     /// `file_name` fields to fill, when enhance has not (see `FileName`).
     var fields: [String] = []
 
     /// The recap Markdown, and values for `fields`.
     func recap(_ transcript: Transcript) async throws -> (String, [String: String]) {
-        let system = Self.systemPrompt(instructions: instructions, glossary: glossary, fields: fields)
+        let system = Self.systemPrompt(instructions: instructions, context: context, fields: fields)
         let reply = try await llm.complete(system: system, prompt: Self.render(transcript))
         return Self.split(reply, fields: fields)
     }
@@ -39,7 +39,7 @@ struct Recapper: Sendable {
         }.joined(separator: "\n")
     }
 
-    static func systemPrompt(instructions: String, glossary: String?, fields: [String] = []) -> String {
+    static func systemPrompt(instructions: String, context: String?, fields: [String] = []) -> String {
         var prompt = """
             You receive the transcript of a meeting, one paragraph per line: \
             "[m:ss] Speaker: text". Answer with the requested Markdown only, nothing before or \
@@ -49,8 +49,8 @@ struct Recapper: Sendable {
 
             """
         prompt += "\n" + instructions.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let glossary, !glossary.isEmpty {
-            prompt += "\n\n## Glossary and context\n\n" + glossary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let context, !context.isEmpty {
+            prompt += "\n\n## Context\n\n" + context.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return prompt
     }

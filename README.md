@@ -24,7 +24,7 @@ never leaves your computer.
 - Optional clean-up by a language model you already use: Claude Code or Codex with your
   subscription, or any API with your key (Anthropic, OpenAI, OpenRouter, DeepSeek, a local
   Ollama…). It turns the raw recognition into readable text — fixes
-  misheard words and terms from your glossary, broken sentences and punctuation,
+  misheard words and terms from your context file, broken sentences and punctuation,
   removes filler sounds, joins one speaker's lines into paragraphs and names the
   speakers. Only text is sent, never audio, and the raw
   transcript is always kept next to the enhanced one.
@@ -95,19 +95,20 @@ Enhanced/     2026-12-03 09-59 (enhanced).md
 Recaps/       2026-12-03 09-59 (recap).md
 ```
 
-The transcript is always named by date and time and is written as soon as recognition
-ends. The enhanced transcript and the recap follow the `file_name` template: besides
-`{date}` and `{time}`, any `{field}` in it is filled by the language model, so these files
-can carry what the meeting was about:
+All three files follow the `file_name` template: besides `{date}` and `{time}`, any
+`{field}` in it is filled by the language model, so the files can carry what the meeting
+was about:
 
 ```bash
-debrief config set file_name "{date} {time} {title}"    # 2026-12-03 09-59 Release planning (recap).md
+debrief config set file_name "{date} {time} {title}"    # 2026-12-03 09-59 Release planning.md
 debrief config set file_name "{date} {title} {participants}"
 ```
 
-The fields are filled by the first model step that runs: enhance when it is on, otherwise
-the recap. The model reads the field name; add a hint to the prompt or the glossary when
-you want something specific (for example, the names of your recurring meetings).
+The transcript is written as soon as recognition ends, named by date and time; once a
+model step has named the meeting, it is renamed to match. The fields are filled by the
+first model step that runs: enhance when it is on, otherwise the recap. The model reads
+the field name; add a hint to the prompt or the context file when you want something
+specific (for example, the names of your recurring meetings).
 
 A transcript looks like this:
 
@@ -148,7 +149,7 @@ debrief config unset transcript.dir         # back to the default
 
 After the local transcript, two optional steps use a language model: `enhance` cleans up
 the transcript, `recap` writes a short summary of the meeting. Turn them on and give the
-model a glossary:
+model some context:
 
 ```bash
 debrief config set enhance.enabled true
@@ -156,8 +157,8 @@ debrief config set enhance.model claude-cli:sonnet   # provider:model
 debrief config set recap.enabled true
 ```
 
-The glossary is a plain Markdown file (`~/.config/debrief/glossary.md` by default)
-that the model reads as context. Write it the way you would brief a new colleague:
+The context file is plain Markdown (`~/.config/debrief/context.md` by default) that both
+steps read. Write it the way you would brief a new colleague (menu → **Edit Context…**):
 
 ```markdown
 ## People
@@ -211,7 +212,7 @@ cost against your plan's limits.
 | `launch_at_login` | `false` | Start Debrief when you log in. |
 | `mic_voice_processing` | `false` | Apple echo cancellation on the microphone. Turn it on if you take calls on laptop speakers; otherwise the other side leaks into your microphone track. |
 | `transcript.enabled` | `true` | Transcribe automatically when a recording stops. |
-| `transcript.dir` | `~/Documents/Debrief/Transcripts` | Folder for transcripts, named `YYYY-MM-DD HH-mm.md`. |
+| `transcript.dir` | `~/Documents/Debrief/Transcripts` | Folder for transcripts. |
 | `transcript.diarization_threshold` | `0.6` | Speaker separation: raise it if one person is split into several speakers, lower it if different people are merged. |
 | `enhance.enabled` | `false` | After each transcript, let a language model fix terms, names and punctuation. |
 | `enhance.model` | `claude-cli:sonnet` | Model as `provider:model` (see Models). |
@@ -221,8 +222,8 @@ cost against your plan's limits.
 | `recap.model` | `claude-cli:sonnet` | Model for the recap, as `provider:model`. |
 | `recap.effort` | the model's default | Reasoning effort for the recap. |
 | `recap.dir` | `~/Documents/Debrief/Recaps` | Folder for recaps. |
-| `file_name` | `{date} {time}` | Name of enhanced transcripts and recaps; `{date}`, `{time}` and any `{field}` the model fills. |
-| `glossary` | `~/.config/debrief/glossary.md` | Markdown with people, roles and terms, used by both steps if it exists. |
+| `file_name` | `{date} {time}` | Name of transcripts, enhanced transcripts and recaps; `{date}`, `{time}` and any `{field}` the model fills. |
+| `context` | `~/.config/debrief/context.md` | Markdown with people, roles and terms, used by both steps if it exists. |
 
 ## Credits
 

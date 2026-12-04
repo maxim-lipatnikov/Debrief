@@ -22,7 +22,7 @@ enum DoctorReport {
             checkSpeechModels(),
             checkLLMStep("enhance", Config.enhancement()),
             checkLLMStep("recap", Config.recap()),
-            checkGlossary(),
+            checkContext(),
         ]
     }
 
@@ -109,18 +109,18 @@ enum DoctorReport {
         }
     }
 
-    static func checkGlossary() -> Check {
-        switch Config.glossary() {
+    static func checkContext() -> Check {
+        switch Config.contextFile() {
         case .file(let url):
-            return Check(name: "glossary (\(url.lastPathComponent))", status: .ok, remediation: nil)
+            return Check(name: "context (\(url.lastPathComponent))", status: .ok, remediation: nil)
         case .none:
             return Check(
-                name: "glossary", status: .warn("none"),
-                remediation: "optional: write \(Config.defaultGlossary) with people and terms")
+                name: "context", status: .warn("none"),
+                remediation: "optional: write \(Config.defaultContext) with people and terms")
         case .missing(let url):
             return Check(
-                name: "glossary", status: .fail("\(url.path) does not exist"),
-                remediation: "create it, or `debrief config unset glossary`")
+                name: "context", status: .fail("\(url.path) does not exist"),
+                remediation: "create it, or `debrief config unset context`")
         }
     }
 

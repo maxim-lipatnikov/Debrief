@@ -99,9 +99,9 @@ import Testing
 
     @MainActor @Test func redoItemsFollowEnabledSteps() {
         func titles(_ e: Bool, _ r: Bool) -> [String] { RecentRecordings.redoItems(enhance: e, recap: r).map(\.1) }
-        #expect(titles(true, true) == ["Redo Transcript + Enhanced + Recap", "Redo Enhanced + Recap", "Redo Recap"])
+        #expect(titles(true, true) == ["Redo Transcript + Enhance + Recap", "Redo Enhance + Recap", "Redo Recap"])
         #expect(titles(false, true) == ["Redo Transcript + Recap", "Redo Recap"])
-        #expect(titles(true, false) == ["Redo Transcript + Enhanced", "Redo Enhanced"])
+        #expect(titles(true, false) == ["Redo Transcript + Enhance", "Redo Enhance"])
         #expect(titles(false, false) == ["Redo Transcript"])
     }
 }

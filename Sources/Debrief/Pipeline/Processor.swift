@@ -45,7 +45,7 @@ struct Processor: Sendable {
     var settings: Config.Transcription
     var enhancement = Config.LLMStep()
     var recapping = Config.LLMStep()
-    var glossary = Config.Glossary.none
+    var contextSource = Config.ContextSource.none
     var fileName = FileName(FileName.defaultTemplate)
 
     /// A processor with the current settings from the config file. With
@@ -55,7 +55,7 @@ struct Processor: Sendable {
     static func configured(engine: SpeechEngine, inRecordingFolders: Bool = false) -> Processor {
         var p = Processor(
             engine: engine, settings: Config.transcription(), enhancement: Config.enhancement(),
-            recapping: Config.recap(), glossary: Config.glossary(), fileName: Config.fileName())
+            recapping: Config.recap(), contextSource: Config.contextFile(), fileName: Config.fileName())
         if inRecordingFolders {
             p.settings.outputDir = nil
             p.enhancement.outputDir = nil
@@ -65,8 +65,9 @@ struct Processor: Sendable {
     }
 
     struct Outcome: Sendable {
-        /// Name of the model's files (enhanced, recap), without suffix and
-        /// extension. The raw transcript is always "{date} {time}".
+        /// Name of the session's files without suffix and extension: the
+        /// transcript, "(enhanced)" and "(recap)". Set by the first model
+        /// step; until then the transcript is "{date} {time}".
         var name: String?
         /// `file_name` fields filled by the model, once a step has asked.
         var fields: [String: String]?
@@ -82,7 +83,7 @@ struct Processor: Sendable {
         case busy(String)
         case noAudio(String)
         case noTranscript(String)
-        case missingGlossary(URL)
+        case missingContext(URL)
 
         var description: String {
             switch self {
@@ -90,7 +91,7 @@ struct Processor: Sendable {
             case .noAudio(let id): return "\(id) has no readable audio"
             case .noTranscript(let id):
                 return "\(id) has no transcript yet; run `debrief process \(id) --only transcribe`"
-            case .missingGlossary(let url): return "glossary \(url.path) does not exist"
+            case .missingContext(let url): return "context \(url.path) does not exist"
             }
         }
     }
@@ -219,7 +220,7 @@ struct Processor: Sendable {
     private func enhance(_ session: SessionInfo) async throws -> ([String: String], Int) {
         let transcript = try Self.readTranscript(Self.transcriptJSON(session.dir), id: session.id)
         let enhancer = Enhancer(
-            llm: try llm(enhancement), modelName: enhancement.label, glossary: try glossaryText(),
+            llm: try llm(enhancement), modelName: enhancement.label, context: try contextText(),
             style: Prompts.load("enhance"), fields: fileName.fields)
         let result = try await enhancer.enhance(transcript)
         if result.keptOriginal > 0 {
@@ -244,7 +245,7 @@ struct Processor: Sendable {
         let known = outcome.fields ?? [:]
         let ask = fileName.fields.filter { known[$0] == nil }
         let recapper = Recapper(
-            llm: try llm(recapping), instructions: Prompts.load("recap"), glossary: try glossaryText(),
+            llm: try llm(recapping), instructions: Prompts.load("recap"), context: try contextText(),
             fields: ask)
         let (body, fields) = try await recapper.recap(transcript)
         name(session, fields: known.merging(fields) { old, _ in old }, outcome: &outcome)
@@ -254,7 +255,8 @@ struct Processor: Sendable {
         let rawName = Self.rawName(session)
         let text = TranscriptWriter.renderRecap(
             body, transcript: transcript, context: Self.context(session), model: recapping.label,
-            transcriptName: outcome.enhanced != nil && hasEnhanced ? "\(name) (enhanced)" : rawName,
+            transcriptName: outcome.enhanced != nil && hasEnhanced
+                ? "\(name) (enhanced)" : outcome.transcript?.deletingPathExtension().lastPathComponent ?? rawName,
             fields: outcome.fields ?? [:])
         try Self.write(text, to: path)
         Self.removeIfMoved(outcome.recap, now: path)
@@ -263,15 +265,15 @@ struct Processor: Sendable {
 
     // MARK: - Markdown files
 
-    /// The raw transcript is always "{date} {time}.md": it is written as
-    /// soon as recognition ends, before any model has named the meeting.
+    /// The transcript's name until a model names the meeting: it is written
+    /// as soon as recognition ends.
     static func rawName(_ session: SessionInfo) -> String {
         FileName(FileName.defaultTemplate).render(start: context(session).start, values: [:])
     }
 
     private func writeTranscript(_ session: SessionInfo, outcome: inout Outcome) throws {
         let transcript = try Self.readTranscript(Self.transcriptJSON(session.dir), id: session.id)
-        let path = transcriptDir(session).appendingPathComponent("\(Self.rawName(session)).md")
+        let path = transcriptDir(session).appendingPathComponent("\(outcome.name ?? Self.rawName(session)).md")
         try Self.write(TranscriptWriter.render(transcript, context: Self.context(session)), to: path)
         Self.removeIfMoved(outcome.transcript, now: path)
         outcome.transcript = path
@@ -287,32 +289,33 @@ struct Processor: Sendable {
         outcome.enhanced = path
     }
 
-    /// Settles the name of the model's files from `fields`. When a re-run
-    /// changes it, the session's existing enhanced and recap files move to
-    /// the new name instead of staying behind as copies.
+    /// Settles the name of the session's files from `fields`. Files already
+    /// written move to it instead of staying behind as copies: the
+    /// transcript when the meeting is first named, every file when a re-run
+    /// renames it.
     private func name(_ session: SessionInfo, fields: [String: String], outcome: inout Outcome) {
         outcome.fields = fields
         let name = uniqueName(session, values: fields, outcome: outcome)
-        defer { outcome.name = name }
-        guard let old = outcome.name, old != name else { return }
-        let fm = FileManager.default
-        if let from = outcome.enhanced, fm.fileExists(atPath: from.path) {
-            let to = enhancedDir(session).appendingPathComponent("\(name) (enhanced).md")
-            if (try? fm.moveItem(at: from, to: to)) != nil { outcome.enhanced = to }
+        outcome.name = name
+        func move(_ from: URL?, to: URL) -> URL? {
+            guard let from, from.standardizedFileURL != to.standardizedFileURL,
+                FileManager.default.fileExists(atPath: from.path)
+            else { return from }
+            return (try? FileManager.default.moveItem(at: from, to: to)) != nil ? to : from
         }
-        if let from = outcome.recap, fm.fileExists(atPath: from.path) {
-            let to = recapDir(session).appendingPathComponent("\(name) (recap).md")
-            if (try? fm.moveItem(at: from, to: to)) != nil { outcome.recap = to }
-        }
+        outcome.transcript = move(outcome.transcript, to: transcriptDir(session).appendingPathComponent("\(name).md"))
+        outcome.enhanced = move(outcome.enhanced, to: enhancedDir(session).appendingPathComponent("\(name) (enhanced).md"))
+        outcome.recap = move(outcome.recap, to: recapDir(session).appendingPathComponent("\(name) (recap).md"))
     }
 
     /// The template's name, with " 2", " 3"... when another meeting already
     /// has a file by that name. The session's own files never count.
     func uniqueName(_ session: SessionInfo, values: [String: String], outcome: Outcome) -> String {
         let base = fileName.render(start: Self.context(session).start, values: values)
-        let own = Set([outcome.enhanced, outcome.recap].compactMap { $0?.standardizedFileURL.path })
+        let own = Set([outcome.transcript, outcome.enhanced, outcome.recap].compactMap { $0?.standardizedFileURL.path })
         func taken(_ name: String) -> Bool {
             [
+                transcriptDir(session).appendingPathComponent("\(name).md"),
                 enhancedDir(session).appendingPathComponent("\(name) (enhanced).md"),
                 recapDir(session).appendingPathComponent("\(name) (recap).md"),
             ].contains { url in
@@ -354,11 +357,11 @@ struct Processor: Sendable {
         try LLM.backend(for: try ModelSpec(parsing: step.model), effort: step.effort)
     }
 
-    private func glossaryText() throws -> String? {
-        switch glossary {
+    private func contextText() throws -> String? {
+        switch contextSource {
         case .none: return nil
-        case .missing(let url): throw ProcessError.missingGlossary(url)
-        case .file(let url): return Glossary.text(try String(contentsOf: url, encoding: .utf8))
+        case .missing(let url): throw ProcessError.missingContext(url)
+        case .file(let url): return ContextFile.text(try String(contentsOf: url, encoding: .utf8))
         }
     }
 

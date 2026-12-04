@@ -214,7 +214,19 @@ final class AppController {
                 body: "Part of the session was not captured; see meta.json."
             )
         }
-        let dir = session.dir
+        let dir = result.dir
+        guard FileManager.default.fileExists(atPath: dir.appendingPathComponent("meta.json").path) else {
+            notifyUser(
+                title: "Debrief: recording lost",
+                body: "The recording folder was deleted while recording, so there is nothing to process.")
+            return
+        }
+        guard dir == session.dir else {
+            notifyUser(
+                title: "Debrief: recording folder moved",
+                body: "It was moved to \(dir.path) while recording. Put it back to process it.")
+            return
+        }
         Task { [processing] in await processing.enqueue(dir) }
     }
 

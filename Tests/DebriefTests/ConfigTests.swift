@@ -17,6 +17,20 @@ import Testing
         try? FileManager.default.removeItem(at: dir)
     }
 
+    @Test func glossaryBecomesContextWithoutReplacingOne() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try file.setRaw("glossary", "~/notes/terms.md")
+        try Data("old".utf8).write(to: dir.appendingPathComponent("glossary.md"))
+        Config.migrateGlossary(file: file, folder: dir)
+        #expect(file.string("context") == "~/notes/terms.md")
+        #expect(file.value("glossary") == nil)
+        #expect(try String(contentsOf: dir.appendingPathComponent("context.md"), encoding: .utf8) == "old")
+
+        try Data("another".utf8).write(to: dir.appendingPathComponent("glossary.md"))
+        Config.migrateGlossary(file: file, folder: dir)
+        #expect(try String(contentsOf: dir.appendingPathComponent("context.md"), encoding: .utf8) == "old")
+    }
+
     @Test func missingFileMeansEverythingUnset() {
         #expect(file.value("name") == nil)
         #expect(file.bool("transcript.enabled") == nil)

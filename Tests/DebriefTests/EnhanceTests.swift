@@ -86,7 +86,7 @@ struct FakeLLM: LLMBackend {
 
     @Test func correctsLinesAndNamesSpeakers() async throws {
         let input = transcript(["hi all", "good morning, everyone", "lets start with jira"])
-        let result = try await Enhancer(llm: FakeLLM(), modelName: "fake", glossary: nil)
+        let result = try await Enhancer(llm: FakeLLM(), modelName: "fake", context: nil)
             .enhance(input)
         #expect(result.transcript.utterances.map(\.text) == ["HI ALL", "GOOD MORNING, EVERYONE", "LETS START WITH JIRA"])
         #expect(result.transcript.utterances.map(\.start_ms) == input.utterances.map(\.start_ms))
@@ -105,14 +105,14 @@ struct FakeLLM: LLMBackend {
             default: return text
             }
         })
-        let result = try await Enhancer(llm: llm, modelName: "fake", glossary: nil).enhance(input)
+        let result = try await Enhancer(llm: llm, modelName: "fake", context: nil).enhance(input)
         #expect(result.transcript.utterances.map(\.text) == ["first", long, "third"])
         #expect(result.keptOriginal == 2)
     }
 
     @Test func fieldsAreAskedForAndParsed() async throws {
-        #expect(!Enhancer.systemPrompt(me: "Alex", style: "x", glossary: nil).contains("FIELDS:"))
-        let prompt = Enhancer.systemPrompt(me: "Alex", style: "x", glossary: nil, fields: ["title", "topic"])
+        #expect(!Enhancer.systemPrompt(me: "Alex", style: "x", context: nil).contains("FIELDS:"))
+        let prompt = Enhancer.systemPrompt(me: "Alex", style: "x", context: nil, fields: ["title", "topic"])
         #expect(prompt.contains(#"keys "title", "topic""#))
         let reply = "[0] hi\nSPEAKERS: {\"s1\": \"Sam\"}\nFIELDS: {\"title\": \"Release planning\", \"topic\": \"\", \"x\": \"y\"}"
         #expect(Enhancer.parseFields(reply, names: ["title", "topic"]) == ["title": "Release planning"])
@@ -121,18 +121,18 @@ struct FakeLLM: LLMBackend {
 
         var llm = FakeLLM()
         llm.names = "SPEAKERS: {}\nFIELDS: {\"title\": \"Kickoff\"}"
-        var enhancer = Enhancer(llm: llm, modelName: "fake", glossary: nil)
+        var enhancer = Enhancer(llm: llm, modelName: "fake", context: nil)
         enhancer.fields = ["title"]
         let result = try await enhancer.enhance(transcript(["hello"]))
         #expect(result.fields == ["title": "Kickoff"])
         #expect(result.transcript.fields == ["title": "Kickoff"])
     }
 
-    @Test func systemPromptWrapsStyleAndGlossary() {
-        let prompt = Enhancer.systemPrompt(me: "Alex", style: "  Be brief.\n", glossary: "Jira is a tracker.")
+    @Test func systemPromptWrapsStyleAndContext() {
+        let prompt = Enhancer.systemPrompt(me: "Alex", style: "  Be brief.\n", context: "Jira is a tracker.")
         #expect(prompt.contains("Speaker \"me\" is Alex"))
-        #expect(prompt.contains("## How to edit\n\nBe brief.\n\n## Glossary and context\n\nJira is a tracker."))
-        #expect(!Enhancer.systemPrompt(me: "Alex", style: "x", glossary: nil).contains("Glossary and context"))
+        #expect(prompt.contains("## How to edit\n\nBe brief.\n\n## Context\n\nJira is a tracker."))
+        #expect(!Enhancer.systemPrompt(me: "Alex", style: "x", context: nil).contains("## Context"))
     }
 
     @Test func parsingIgnoresChatter() {
@@ -169,7 +169,7 @@ struct FakeLLM: LLMBackend {
     @Test func fillerOnlyLinesAreDropped() async throws {
         let input = transcript(["uh", "good morning, everyone", "um"])
         let llm = FakeLLM(mangle: { _, text in text.count < 5 ? "" : text })
-        let result = try await Enhancer(llm: llm, modelName: "fake", glossary: nil).enhance(input)
+        let result = try await Enhancer(llm: llm, modelName: "fake", context: nil).enhance(input)
         #expect(result.transcript.utterances.map(\.text) == ["good morning, everyone"])
     }
 
@@ -200,14 +200,14 @@ struct FakeLLM: LLMBackend {
         #expect(Recapper.render(transcript) == "[0:00] Alex: Let's review the release.\n[1:05] Sam: It ships on Friday.")
     }
 
-    @Test func systemPromptWrapsInstructionsAndGlossary() {
-        let prompt = Recapper.systemPrompt(instructions: " List decisions.\n", glossary: "Sam: PM")
-        #expect(prompt.contains("## Instructions\n\nList decisions.\n\n## Glossary and context\n\nSam: PM"))
-        #expect(!Recapper.systemPrompt(instructions: "x", glossary: nil).contains("Glossary"))
+    @Test func systemPromptWrapsInstructionsAndContext() {
+        let prompt = Recapper.systemPrompt(instructions: " List decisions.\n", context: "Sam: PM")
+        #expect(prompt.contains("## Instructions\n\nList decisions.\n\n## Context\n\nSam: PM"))
+        #expect(!Recapper.systemPrompt(instructions: "x", context: nil).contains("Context"))
     }
 
     @Test func recapIsTrimmedAndFramed() async throws {
-        let (body, fields) = try await Recapper(llm: EchoLLM(), glossary: nil).recap(transcript)
+        let (body, fields) = try await Recapper(llm: EchoLLM(), context: nil).recap(transcript)
         #expect(body == "### Decisions\n- Ship on Friday.")
         #expect(fields.isEmpty)
         let context = TranscriptWriter.Context(
@@ -221,17 +221,17 @@ struct FakeLLM: LLMBackend {
         #expect(text.hasSuffix("---\n\n### Decisions\n- Ship on Friday.\n"))
     }
 
-    @Test func glossaryTemplateExamplesNeverReachTheModel() {
-        #expect(Glossary.text(Glossary.template) == nil)
-        let mine = Glossary.template + "## People\n- Kim: designer\n"
-        let text = Glossary.text(mine) ?? ""
+    @Test func contextTemplateExamplesNeverReachTheModel() {
+        #expect(ContextFile.text(ContextFile.template) == nil)
+        let mine = ContextFile.template + "## People\n- Kim: designer\n"
+        let text = ContextFile.text(mine) ?? ""
         #expect(text.contains("- Kim: designer") && !text.contains("Sam Lee") && !text.contains("<!--"))
-        #expect(Glossary.text("- Atlas: reporting tool") == "- Atlas: reporting tool")
+        #expect(ContextFile.text("- Atlas: reporting tool") == "- Atlas: reporting tool")
     }
 
     @Test func recapAsksForFieldsAndStripsThem() {
-        #expect(Recapper.systemPrompt(instructions: "x", glossary: nil, fields: ["title"]).contains("FIELDS:"))
-        #expect(!Recapper.systemPrompt(instructions: "x", glossary: nil).contains("FIELDS:"))
+        #expect(Recapper.systemPrompt(instructions: "x", context: nil, fields: ["title"]).contains("FIELDS:"))
+        #expect(!Recapper.systemPrompt(instructions: "x", context: nil).contains("FIELDS:"))
         let reply = "### Decisions\n- Ship on Friday.\n\nFIELDS: {\"title\": \"Release review\"}\n"
         let (body, fields) = Recapper.split(reply, fields: ["title"])
         #expect(body == "### Decisions\n- Ship on Friday.")
