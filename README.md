@@ -39,16 +39,40 @@ never leaves your computer.
 
 ## Install
 
+Debrief needs a Mac with Apple silicon (M1 or later) and macOS 15 or later.
+
+**One command.** Open Terminal, paste this line, press Return:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/maxim-lipatnikov/debrief/main/scripts/setup | sh
+```
+
+It downloads the latest release, puts `Debrief.app` into Applications, adds the
+`debrief` command to `~/.local/bin` and starts the app. Run the same line again to
+update.
+
+**Or download the app.** Get `Debrief.dmg` from the
+[latest release](https://github.com/maxim-lipatnikov/debrief/releases/latest), open it
+and drag Debrief into Applications. Debrief is not signed by a registered Apple
+developer, so the first time you open it macOS refuses:
+
+1. Open Debrief; macOS says it cannot verify it. Click **Done**.
+2. Open **System Settings → Privacy & Security**, scroll down to the message about
+   Debrief and click **Open Anyway**, then confirm with your password.
+
+This is needed only once (and again after each update).
+
+On the first recording, macOS asks for access to the **Microphone** and
+**System Audio Recording**. After an update it may ask again.
+
+**From source** (needs the Xcode Command Line Tools):
+
 ```bash
 git clone https://github.com/maxim-lipatnikov/debrief.git
 cd debrief
 scripts/build
 scripts/install
 ```
-
-This puts `Debrief.app` into `~/Applications`, links the `debrief` command into
-`~/.local/bin`, and starts the app. On the first recording, macOS asks for access to
-the **Microphone** and **System Audio Recording**.
 
 ## Usage
 
@@ -93,8 +117,8 @@ A transcript looks like this:
 
 The first transcription downloads the speech models (about 600 MB) once.
 
-Everything below can also be done from the menu: each step's settings sit under its
-name, and **Recent Recordings** opens a meeting's files or processes it again. From the
+Everything below can also be done from the menu: each step (**Transcribe**, **Enhance**, **Recap**)
+has a submenu to turn it on or off and change its settings, and **Recent Recordings** opens a meeting's files or processes it again. From the
 terminal:
 
 ```bash

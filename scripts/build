@@ -3,6 +3,7 @@
 # Set DEBRIEF_SIGN_IDENTITY to a code-signing identity to keep macOS privacy
 # permissions across rebuilds; the default ad-hoc signature changes on every
 # build, so macOS may ask for microphone and system audio access again.
+# Set DEBRIEF_VERSION (e.g. 0.2.0) to stamp the version into the app.
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -17,6 +18,11 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/debrief" "$app/Contents/MacOS/debrief"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+if [ -n "${DEBRIEF_VERSION:-}" ]; then
+    plist="$app/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $DEBRIEF_VERSION" "$plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $DEBRIEF_VERSION" "$plist"
+fi
 
 codesign --force --sign "${DEBRIEF_SIGN_IDENTITY:--}" "$app"
 printf 'built %s\n' "$repo_root/$app"

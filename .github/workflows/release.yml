@@ -1,0 +1,25 @@
+# Push a tag like v0.2.0 to build Debrief.dmg and publish it as a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: scripts/test
+      - name: Build
+        run: DEBRIEF_VERSION="${GITHUB_REF_NAME#v}" scripts/build
+      - name: Package
+        run: scripts/package
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" .build/Debrief.dmg --title "Debrief ${GITHUB_REF_NAME#v}" --generate-notes

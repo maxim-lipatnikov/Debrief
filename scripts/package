@@ -1,0 +1,22 @@
+#!/bin/sh
+# Pack .build/Debrief.app into .build/Debrief.dmg: the app next to a link to
+# /Applications, to drag it across. Run scripts/build first.
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$repo_root"
+
+app=.build/Debrief.app
+dmg=.build/Debrief.dmg
+if [ ! -d "$app" ]; then
+    printf 'Debrief.app not found; run scripts/build first\n' >&2
+    exit 1
+fi
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+ditto "$app" "$stage/Debrief.app"
+ln -s /Applications "$stage/Applications"
+rm -f "$dmg"
+hdiutil create -volname Debrief -srcfolder "$stage" -format UDZO -quiet "$dmg"
+printf 'packed %s\n' "$repo_root/$dmg"
