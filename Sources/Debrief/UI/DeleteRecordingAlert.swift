@@ -1,6 +1,6 @@
 import AppKit
 
-/// The Delete Recording window: one checkbox per thing a recording left
+/// The Delete… window: one checkbox per thing a recording left
 /// behind, greyed out when it does not exist. Chosen items go to the Trash.
 @MainActor
 final class DeleteRecordingAlert: NSObject {
