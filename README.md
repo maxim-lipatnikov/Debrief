@@ -95,20 +95,25 @@ Enhanced/     2026-12-03 09-59 (enhanced).md
 Recaps/       2026-12-03 09-59 (recap).md
 ```
 
-All three files follow the `file_name` template: besides `{date}` and `{time}`, any
-`{field}` in it is filled by the language model, so the files can carry what the meeting
-was about:
+All three files follow one name template (menu → **Edit File Name…**). `{date}` and
+`{time}` always work. Any other `{field}` is filled by the language model, so the files
+can carry what the meeting was about: put the field in the template and say in one line
+what it means. A field without a description stays empty.
 
-```bash
-debrief config set file_name "{date} {time} {title}"    # 2026-12-03 09-59 Release planning.md
-debrief config set file_name "{date} {title} {participants}"
+```
+Template:  {date} {time} {title}
+Fields:    title: 2-5 words on what the meeting was about
+Result:    2026-12-03 09-59 Release planning.md
 ```
 
-The transcript is written as soon as recognition ends, named by date and time; once a
-model step has named the meeting, it is renamed to match. The fields are filled by the
-first model step that runs: enhance when it is on, otherwise the recap. The model reads
-the field name; add a hint to the prompt or the context file when you want something
-specific (for example, the names of your recurring meetings).
+The fields are filled by whichever model step runs first, Enhance or Recap, as part of
+its usual request; with both off, files are named by date and time only. The transcript
+is written as soon as recognition ends, named by date and time, and renamed once a model
+step has named the meeting. From the terminal:
+
+```bash
+debrief config set file_name "{date} {time} {title}"
+```
 
 A transcript looks like this:
 
@@ -223,6 +228,7 @@ cost against your plan's limits.
 | `recap.effort` | the model's default | Reasoning effort for the recap. |
 | `recap.dir` | `~/Documents/Debrief/Recaps` | Folder for recaps. |
 | `file_name` | `{date} {time}` | Name of transcripts, enhanced transcripts and recaps; `{date}`, `{time}` and any `{field}` the model fills. |
+| `file_fields` | `title` | What each model-filled field means, as `{"title": "2-5 words…"}`; edited in the File Name window. |
 | `context` | `~/.config/debrief/context.md` | Markdown with people, roles and terms, used by both steps if it exists. |
 
 ## Credits

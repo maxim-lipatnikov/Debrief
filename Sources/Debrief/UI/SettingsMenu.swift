@@ -74,7 +74,6 @@ final class SettingsMenu: NSObject {
         generalItems = [
             NSMenuItem(title: "Edit File Name…", action: nil, keyEquivalent: ""),
             NSMenuItem(title: "Edit Context…", action: nil, keyEquivalent: ""),
-            NSMenuItem(title: "Open Context Folder", action: nil, keyEquivalent: ""),
         ]
         super.init()
         recent.submenu = NSMenu()
@@ -85,7 +84,6 @@ final class SettingsMenu: NSObject {
             (changeRecordings, #selector(chooseRecordingsFolder)), (echo, #selector(toggleEcho)),
             (speakerName, #selector(editSpeakerName)), (separation, #selector(editSeparation)),
             (generalItems[0], #selector(editFileName)), (generalItems[1], #selector(editContext)),
-            (generalItems[2], #selector(openContextFolder)),
         ]
         for s in sections {
             actions += [
@@ -108,9 +106,15 @@ final class SettingsMenu: NSObject {
         changeRecordings.isEnabled = !isRecording()
         changeRecordings.toolTip = Self.tilde(recordingsRoot())
         speakerName.title = "Your Speaker Name: \(Config.name())…"
+        let transcribing = Self.isOn("transcript", file: file)
         for s in sections {
             let enabled = Self.isOn(s.key, file: file)
             s.parent.state = enabled ? .on : .off
+            // Enhance and Recap work on the transcript: without it they never run.
+            if s.key != "transcript" {
+                s.parent.isEnabled = transcribing
+                s.parent.toolTip = transcribing ? nil : "Turn on Transcribe first."
+            }
             s.toggle.title = (enabled ? "Turn Off " : "Turn On ") + s.noun
             // Old files stay reachable: the folder items work while it is off.
             for item in s.settings { item.isEnabled = enabled }
@@ -287,10 +291,6 @@ final class SettingsMenu: NSObject {
         NSWorkspace.shared.open(url)
     }
 
-    @objc private func openContextFolder() {
-        perform { NSWorkspace.shared.activateFileViewerSelecting([try ContextFile.ensureFile()]) }
-    }
-
     static func effortTitle(_ effort: String) -> String {
         effort == "xhigh" ? "Extra High" : effort.capitalized
     }
@@ -366,20 +366,26 @@ final class SettingsMenu: NSObject {
     }
 
     @objc private func editFileName() {
-        let result = TextFieldAlert.run(
-            title: "File Name",
-            hint: """
-                Name of transcripts, enhanced transcripts and recaps. {date} and {time} come from \
-                the recording; any other {field}, such as {title} or {participants}, is filled by the model.
-
-                Example: {date} {time} {title} → 2026-12-03 09-59 Release planning
-
-                A transcript is named {date} {time} until Enhance or Recap names the meeting.
-                """,
-            value: Config.fileName().template, placeholder: FileName.defaultTemplate)
+        let file = Config.file
+        // Enhance or Recap fills the fields; neither runs without a transcript.
+        let modelOn = Self.isOn("transcript", file: file)
+            && (Self.isOn("enhance", file: file) || Self.isOn("recap", file: file))
+        let result = FileNameAlert.run(template: Config.fileName().template, notes: Config.fieldNotes(), modelOn: modelOn)
         switch result {
-        case .save(let value) where !value.isEmpty && value != FileName.defaultTemplate: set("file_name", value)
-        case .save, .reset: perform { try Config.file.unset("file_name") }
+        case .save(let template, let notes):
+            perform {
+                if template.isEmpty || template == FileName.defaultTemplate {
+                    try file.unset("file_name")
+                } else {
+                    try file.set("file_name", to: template)
+                }
+                try file.setRaw("file_fields", notes == FileName.defaultNotes ? nil : notes)
+            }
+        case .reset:
+            perform {
+                try file.unset("file_name")
+                try file.setRaw("file_fields", nil)
+            }
         case .cancel: break
         }
     }

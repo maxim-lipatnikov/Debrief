@@ -168,6 +168,26 @@ import Testing
         let long = String(repeating: "x", count: 100)
         #expect(FileName("{title}").render(start: start, values: ["title": long]).count == FileName.maxValueLength)
     }
+
+    @Test func fieldNotesRoundTripAndReachThePrompt() {
+        let name = FileName("{date} {title} {who}")
+        let text = name.notesText(["title": "the topic", "agenda": "main items"])
+        #expect(text == "title: the topic\nwho: \nagenda: main items")
+        #expect(FileName.parseNotes(text + "\ndate: ignored\nnot a field!\n{room}") == [
+            "title": "the topic", "who": "", "agenda": "main items", "room": "",
+        ])
+        let notes = FileName.parseNotes(text)
+        // Only described fields are asked; "who" stays empty.
+        #expect(name.fields(described: notes) == ["title"])
+        #expect(FileName("{title} {participants}").fields(described: FileName.defaultNotes) == ["title"])
+        let section = FileName.fieldsSection(name.fields(described: notes), notes: notes)
+        #expect(section == "\n\n## File name fields\n\n- title: the topic")
+        #expect(Recapper.systemPrompt(instructions: "x", context: nil, fields: ["title"], notes: notes)
+            .hasSuffix("- title: the topic"))
+        #expect(Enhancer.systemPrompt(me: "Alex", style: "x", context: nil, fields: ["title"], notes: notes)
+            .hasSuffix("- title: the topic"))
+        #expect(FileName.fieldsSection([], notes: notes).isEmpty)
+    }
 }
 
 @Suite struct OutputNameTests {

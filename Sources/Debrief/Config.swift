@@ -160,6 +160,13 @@ enum Config {
         FileName(file.string("file_name") ?? FileName.defaultTemplate)
     }
 
+    /// What each file name field means (`file_fields`, edited in the File
+    /// Name window).
+    static func fieldNotes() -> [String: String] {
+        guard let stored = file.value("file_fields") as? [String: Any] else { return FileName.defaultNotes }
+        return stored.compactMapValues { $0 as? String }
+    }
+
     /// The context shared by the LLM steps.
     enum ContextSource: Sendable {
         case none

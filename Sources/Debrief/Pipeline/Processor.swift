@@ -47,6 +47,7 @@ struct Processor: Sendable {
     var recapping = Config.LLMStep()
     var contextSource = Config.ContextSource.none
     var fileName = FileName(FileName.defaultTemplate)
+    var fieldNotes = FileName.defaultNotes
 
     /// A processor with the current settings from the config file. With
     /// `inRecordingFolders`, every output stays inside its recording's
@@ -55,7 +56,8 @@ struct Processor: Sendable {
     static func configured(engine: SpeechEngine, inRecordingFolders: Bool = false) -> Processor {
         var p = Processor(
             engine: engine, settings: Config.transcription(), enhancement: Config.enhancement(),
-            recapping: Config.recap(), contextSource: Config.contextFile(), fileName: Config.fileName())
+            recapping: Config.recap(), contextSource: Config.contextFile(), fileName: Config.fileName(),
+            fieldNotes: Config.fieldNotes())
         if inRecordingFolders {
             p.settings.outputDir = nil
             p.enhancement.outputDir = nil
@@ -221,7 +223,7 @@ struct Processor: Sendable {
         let transcript = try Self.readTranscript(Self.transcriptJSON(session.dir), id: session.id)
         let enhancer = Enhancer(
             llm: try llm(enhancement), modelName: enhancement.label, context: try contextText(),
-            style: Prompts.load("enhance"), fields: fileName.fields)
+            style: Prompts.load("enhance"), fields: fileName.fields(described: fieldNotes), fieldNotes: fieldNotes)
         let result = try await enhancer.enhance(transcript)
         if result.keptOriginal > 0 {
             Log.info("enhance: kept the original for \(result.keptOriginal) line(s)")
@@ -243,10 +245,10 @@ struct Processor: Sendable {
 
         // The recap fills only the file name fields enhance has not.
         let known = outcome.fields ?? [:]
-        let ask = fileName.fields.filter { known[$0] == nil }
+        let ask = fileName.fields(described: fieldNotes).filter { known[$0] == nil }
         let recapper = Recapper(
             llm: try llm(recapping), instructions: Prompts.load("recap"), context: try contextText(),
-            fields: ask)
+            fields: ask, fieldNotes: fieldNotes)
         let (body, fields) = try await recapper.recap(transcript)
         name(session, fields: known.merging(fields) { old, _ in old }, outcome: &outcome)
         let name = outcome.name!

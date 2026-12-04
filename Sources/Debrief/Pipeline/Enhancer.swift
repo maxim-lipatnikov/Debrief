@@ -21,6 +21,8 @@ struct Enhancer: Sendable {
     var style: String = Prompts.enhanceDefault
     /// `file_name` fields for the model to fill, e.g. ["title"].
     var fields: [String] = []
+    /// What each field means (`FileName.defaultNotes`).
+    var fieldNotes: [String: String] = [:]
     /// Paragraphs from one speaker stop growing past this length, so
     /// timestamps stay useful for finding a moment in a long monologue.
     var maxParagraphMs = 180_000
@@ -41,7 +43,7 @@ struct Enhancer: Sendable {
         Log.info("enhance: \(utterances.count) lines in one call with \(modelName)")
 
         let me = transcript.speakers[TranscriptBuilder.meId] ?? "Me"
-        let system = Self.systemPrompt(me: me, style: style, context: context, fields: fields)
+        let system = Self.systemPrompt(me: me, style: style, context: context, fields: fields, notes: fieldNotes)
         let reply = try await withRetry { try await llm.complete(system: system, prompt: Self.render(utterances)) }
         let corrected = Self.parseCorrections(reply)
         let names = Self.parseNames(reply, ids: remote)
@@ -179,7 +181,9 @@ struct Enhancer: Sendable {
 
     /// The fixed protocol around the editable style and the context. The
     /// protocol is what the parsing above relies on, so it is not editable.
-    static func systemPrompt(me: String, style: String, context: String?, fields: [String] = []) -> String {
+    static func systemPrompt(
+        me: String, style: String, context: String?, fields: [String] = [], notes: [String: String] = [:]
+    ) -> String {
         var prompt = """
             You edit an automatic speech recognition transcript of a meeting into clean, readable \
             text and identify who is speaking.
@@ -206,6 +210,6 @@ struct Enhancer: Sendable {
         if let context, !context.isEmpty {
             prompt += "\n\n## Context\n\n" + context.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return prompt
+        return prompt + FileName.fieldsSection(fields, notes: notes)
     }
 }

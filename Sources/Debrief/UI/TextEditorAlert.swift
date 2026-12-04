@@ -76,3 +76,122 @@ enum TextFieldAlert {
         }
     }
 }
+
+/// The File Name window: the template, what each model-filled field means,
+/// and a live example that says which step fills the fields.
+@MainActor
+final class FileNameAlert: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
+    enum Result {
+        case save(template: String, notes: [String: String])
+        case cancel
+        case reset
+    }
+
+    /// `modelOn`: whether Enhance or Recap runs, so the fields get filled.
+    static func run(template: String, notes: [String: String], modelOn: Bool) -> Result {
+        let window = FileNameAlert(template: template, notes: notes, modelOn: modelOn)
+        return window.runModal()
+    }
+
+    private let field: NSTextField
+    private let notesView: NSTextView
+    private let example = NSTextField(wrappingLabelWithString: "")
+    private let modelOn: Bool
+
+    private init(template: String, notes: [String: String], modelOn: Bool) {
+        self.modelOn = modelOn
+        field = NSTextField(string: template)
+        field.placeholderString = FileName.defaultTemplate
+        notesView = NSTextView()
+        super.init()
+        notesView.string = FileName(template).notesText(notes)
+        field.delegate = self
+        notesView.delegate = self
+    }
+
+    private func runModal() -> Result {
+        let width: CGFloat = 460
+        func label(_ text: String) -> NSTextField {
+            let l = NSTextField(wrappingLabelWithString: text)
+            l.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            l.textColor = .secondaryLabelColor
+            return l
+        }
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        notesView.isRichText = false
+        notesView.allowsUndo = true
+        notesView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        notesView.textContainerInset = NSSize(width: 4, height: 6)
+        notesView.isAutomaticQuoteSubstitutionEnabled = false
+        notesView.isAutomaticDashSubstitutionEnabled = false
+        notesView.isAutomaticTextReplacementEnabled = false
+        notesView.isAutomaticSpellingCorrectionEnabled = false
+        notesView.autoresizingMask = [.width]
+        notesView.frame = NSRect(x: 0, y: 0, width: width, height: 90)
+        scroll.documentView = notesView
+        example.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        example.preferredMaxLayoutWidth = width
+
+        let stack = NSStackView(views: [
+            field,
+            label("Field descriptions, one per line, name: what it means"),
+            scroll,
+            example,
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.setCustomSpacing(12, after: field)
+        stack.setCustomSpacing(12, after: scroll)
+        for view in [field, scroll, example] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            view.widthAnchor.constraint(equalToConstant: width).isActive = true
+        }
+        scroll.heightAnchor.constraint(equalToConstant: 90).isActive = true
+        refresh()
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
+
+        let alert = NSAlert()
+        alert.messageText = "File Name"
+        alert.informativeText = """
+            Names transcripts, enhanced transcripts and recaps.
+
+            • {date} and {time} always work.
+            • Other fields, like {title}, are filled by the model when Enhance or Recap is on, \
+            in its usual request.
+            • A field is filled only if it is described below.
+            """
+        alert.accessoryView = stack
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Reset to Default")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            let template = field.stringValue.trimmingCharacters(in: .whitespaces)
+            return .save(template: template, notes: FileName.parseNotes(notesView.string))
+        case .alertThirdButtonReturn: return .reset
+        default: return .cancel
+        }
+    }
+
+    /// "Example: 2026-12-04 11-01 ‹title›.md" with the described fields,
+    /// and a warning when no model step runs.
+    private func refresh() {
+        let name = FileName(field.stringValue)
+        let notes = FileName.parseNotes(notesView.string)
+        let filled = modelOn ? name.fields(described: notes) : []
+        let values = Dictionary(uniqueKeysWithValues: filled.map { ($0, "‹\($0)›") })
+        var text = "Example: \(name.render(start: Date(), values: values)).md"
+        if !modelOn, !name.fields.isEmpty {
+            text += "\nEnhance and Recap are off, so only {date} and {time} are used now."
+        }
+        example.stringValue = text
+    }
+
+    func controlTextDidChange(_ obj: Notification) { refresh() }
+    func textDidChange(_ notification: Notification) { refresh() }
+}

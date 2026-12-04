@@ -11,10 +11,12 @@ struct Recapper: Sendable {
     let context: String?
     /// `file_name` fields to fill, when enhance has not (see `FileName`).
     var fields: [String] = []
+    /// What each field means (`FileName.defaultNotes`).
+    var fieldNotes: [String: String] = [:]
 
     /// The recap Markdown, and values for `fields`.
     func recap(_ transcript: Transcript) async throws -> (String, [String: String]) {
-        let system = Self.systemPrompt(instructions: instructions, context: context, fields: fields)
+        let system = Self.systemPrompt(instructions: instructions, context: context, fields: fields, notes: fieldNotes)
         let reply = try await llm.complete(system: system, prompt: Self.render(transcript))
         return Self.split(reply, fields: fields)
     }
@@ -39,7 +41,9 @@ struct Recapper: Sendable {
         }.joined(separator: "\n")
     }
 
-    static func systemPrompt(instructions: String, context: String?, fields: [String] = []) -> String {
+    static func systemPrompt(
+        instructions: String, context: String?, fields: [String] = [], notes: [String: String] = [:]
+    ) -> String {
         var prompt = """
             You receive the transcript of a meeting, one paragraph per line: \
             "[m:ss] Speaker: text". Answer with the requested Markdown only, nothing before or \
@@ -52,7 +56,7 @@ struct Recapper: Sendable {
         if let context, !context.isEmpty {
             prompt += "\n\n## Context\n\n" + context.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return prompt
+        return prompt + FileName.fieldsSection(fields, notes: notes)
     }
 
     static func fieldsStep(_ fields: [String]) -> String {
