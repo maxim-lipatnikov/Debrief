@@ -1,8 +1,9 @@
 import AppKit
 
-/// The settings part of the menu bar menu, laid out flat: each pipeline
-/// step is a section whose header turns it on and off, with its settings
-/// indented right under it (greyed out while the step is off). Everything is
+/// The settings part of the menu bar menu. Each pipeline step is a main-menu
+/// item (checked while the step is on) with a submenu: a one-line description,
+/// "Turn On/Off …", and the step's settings, greyed out while it is off.
+/// Everything is
 /// read from and written to the config file, so the menu and `debrief config`
 /// always agree; `refresh` runs each time the menu opens.
 @MainActor
@@ -10,21 +11,24 @@ final class SettingsMenu: NSObject {
 
     private struct Section {
         let key: String
-        let header: NSMenuItem
-        /// Indented items greyed out while the step is off.
+        /// "Enhancing": the toggle reads "Turn On Enhancing".
+        let noun: String
+        /// The main-menu item that opens the submenu.
+        let parent: NSMenuItem
+        let toggle: NSMenuItem
+        /// Greyed out while the step is off.
         let settings: [NSMenuItem]
         let model: NSMenuItem?
         let changeFolder: NSMenuItem
         let openFolder: NSMenuItem
-        var items: [NSMenuItem] { [header] + settings + [openFolder, changeFolder] }
     }
 
     // Recording section, around Start Recording.
     let recent = NSMenuItem(title: "Recent Recordings", action: nil, keyEquivalent: "")
     let changeRecordings = NSMenuItem(title: "Change Recordings Folder…", action: nil, keyEquivalent: "")
     let echo = NSMenuItem(title: "Echo Cancellation", action: nil, keyEquivalent: "")
-    /// One group per pipeline step, each to be framed by separators.
-    var stepGroups: [[NSMenuItem]] { sections.map(\.items) }
+    /// Transcribe, Enhance, Recap: one main-menu item each.
+    var stepItems: [NSMenuItem] { sections.map(\.parent) }
     /// File name and glossary: shared by both model steps.
     let generalItems: [NSMenuItem]
     private let sections: [Section]
@@ -39,28 +43,34 @@ final class SettingsMenu: NSObject {
     var onRelaunch: (() -> Void)?
 
     override init() {
-        func item(_ title: String, _ key: String, indent: Int = 1) -> NSMenuItem {
+        func item(_ title: String, _ key: String) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             item.representedObject = key
-            item.indentationLevel = indent
             return item
         }
         speakerName = item("Your Speaker Name", "transcript")
         separation = item("Speaker Separation…", "transcript")
-        var sections = [
-            Section(
-                key: "transcript", header: item("Transcribe Recordings", "transcript", indent: 0),
-                settings: [speakerName, separation], model: nil,
-                changeFolder: item("Change Folder…", "transcript"), openFolder: item("Open Folder", "transcript"))
+        let steps: [(key: String, title: String, about: String, noun: String, settings: [NSMenuItem])] = [
+            ("transcript", "Transcribe", "Turns each recording into text", "Transcribing", [speakerName, separation]),
+            ("enhance", "Enhance", "Cleans up transcripts with AI", "Enhancing", [item("Model", "enhance"), item("Edit Prompt…", "enhance")]),
+            ("recap", "Recap", "Summary, decisions, action items", "Recaps", [item("Model", "recap"), item("Edit Prompt…", "recap")]),
         ]
-        for (key, title) in [("enhance", "Enhance Transcripts"), ("recap", "Recap Transcripts")] {
-            let model = item("Model", key)
-            sections.append(
-                Section(
-                    key: key, header: item(title, key, indent: 0), settings: [item("Edit Prompt…", key), model],
-                    model: model, changeFolder: item("Change Folder…", key), openFolder: item("Open Folder", key)))
+        sections = steps.map { step in
+            let section = Section(
+                key: step.key, noun: step.noun, parent: item(step.title, step.key), toggle: item("", step.key),
+                settings: step.settings, model: step.key == "transcript" ? nil : step.settings[0],
+                changeFolder: item("Change Folder…", step.key), openFolder: item("Open Folder", step.key))
+            let about = NSMenuItem(title: step.about, action: nil, keyEquivalent: "")
+            about.isEnabled = false
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            for entry in [[about], [section.toggle], section.settings, [section.openFolder, section.changeFolder]] {
+                if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+                entry.forEach(menu.addItem)
+            }
+            section.parent.submenu = menu
+            return section
         }
-        self.sections = sections
         generalItems = [
             NSMenuItem(title: "Edit File Name…", action: nil, keyEquivalent: ""),
             NSMenuItem(title: "Edit Glossary…", action: nil, keyEquivalent: ""),
@@ -79,10 +89,10 @@ final class SettingsMenu: NSObject {
         ]
         for s in sections {
             actions += [
-                (s.header, #selector(toggleStep)), (s.changeFolder, #selector(chooseFolder)),
+                (s.toggle, #selector(toggleStep)), (s.changeFolder, #selector(chooseFolder)),
                 (s.openFolder, #selector(openFolder)),
             ]
-            if s.key != "transcript" { actions.append((s.settings[0], #selector(editPrompt))) }
+            if s.key != "transcript" { actions.append((s.settings[1], #selector(editPrompt))) }
         }
         for (item, action) in actions {
             item.target = self
@@ -99,10 +109,11 @@ final class SettingsMenu: NSObject {
         changeRecordings.toolTip = Self.tilde(recordingsRoot())
         speakerName.title = "Your Speaker Name: \(Config.name())…"
         for s in sections {
-            let enabled = file.bool("\(s.key).enabled") ?? (s.key == "transcript")
-            s.header.state = enabled ? .on : .off
-            // A step that is off shows only its header, to turn it on.
-            for item in s.settings + [s.openFolder, s.changeFolder] { item.isHidden = !enabled }
+            let enabled = Self.isOn(s.key, file: file)
+            s.parent.state = enabled ? .on : .off
+            s.toggle.title = (enabled ? "Turn Off " : "Turn On ") + s.noun
+            // Old files stay reachable: the folder items work while it is off.
+            for item in s.settings { item.isEnabled = enabled }
             if let model = s.model {
                 model.title = "Model: " + Self.modelLabel(s.key, file: file)
                 model.submenu = modelMenu(s.key, file: file, enabled: enabled)
@@ -200,9 +211,13 @@ final class SettingsMenu: NSObject {
 
     // MARK: - Actions
 
+    private static func isOn(_ key: String, file: ConfigFile) -> Bool {
+        file.bool("\(key).enabled") ?? (Config.setting("\(key).enabled")?.defaultValue == "true")
+    }
+
     @objc private func toggleStep(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }
-        set("\(key).enabled", sender.state == .on ? "false" : "true")
+        set("\(key).enabled", Self.isOn(key, file: Config.file) ? "false" : "true")
     }
 
     @objc private func toggleEcho(_ sender: NSMenuItem) {

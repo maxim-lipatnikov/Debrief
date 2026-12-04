@@ -68,10 +68,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(settings.changeRecordings)
         menu.addItem(settings.echo)
 
-        for group in settings.stepGroups {
-            menu.addItem(.separator())
-            group.forEach(menu.addItem)
-        }
+        menu.addItem(.separator())
+        settings.stepItems.forEach(menu.addItem)
         menu.addItem(.separator())
         settings.generalItems.forEach(menu.addItem)
         menu.addItem(.separator())
