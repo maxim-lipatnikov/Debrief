@@ -17,6 +17,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
+<p align="center">
+  <img src="Resources/readme/menu-recap.png" width="480" alt="The Debrief menu with the Recap submenu open: turn recaps off, pick the model, edit the prompt, choose the folder">
+</p>
+
 ```
 ● Start Recording  →  local transcript  →  optional clean-up and recap  →  Markdown notes
 ```
@@ -27,8 +31,9 @@
   Neural Engine. An hour of audio takes about a minute, offline, for free.
 - **Writes a recap, if you want one.** Topics, decisions, action items and open
   questions, with timestamps pointing into the transcript, by the model you choose: a
-  local one (Ollama, LM Studio) for a fully offline setup, Claude Code or Codex with
-  your subscription, or any API with your key. Only text goes to the model, never audio.
+  local one (Ollama, LM Studio) for a fully offline setup,
+  [Claude Code or Codex with your subscription](#with-your-claude-or-chatgpt-subscription),
+  or any API with your key. Only text goes to the model, never audio.
 - **Lands in your notes.** Plain Markdown with front matter, named after what the
   meeting was about, ready for Obsidian or any folder.
 
@@ -77,6 +82,10 @@ On the first recording, macOS asks for access to the **Microphone** and **System
 Recording**; after an update it may ask again. The first transcription downloads the
 speech models (about 600 MB) once.
 
+That is enough for recording and transcripts. To also get cleaned-up transcripts and
+recaps, connect a language model: your Claude or ChatGPT subscription, a local model
+or an API key. See [Models](#models).
+
 ## Updating
 
 Debrief never updates itself without asking. Two ways:
@@ -102,6 +111,12 @@ you turn it on or off, pick a model and choose its folder:
 | **Transcribe** | Speech to text, with speakers separated | built-in, on your Mac | on |
 | **Enhance** | Cleans up the transcript: misheard terms, punctuation, filler words, speaker names | the model you choose | off |
 | **Recap** | Summary, decisions, action items, open questions | the model you choose | off |
+
+<p align="center">
+  <img src="Resources/readme/menu-transcribe.png" width="356" alt="The Transcribe submenu: turn transcribing off, your speaker name, speaker separation, its folder">
+  &nbsp;
+  <img src="Resources/readme/menu-recent.png" width="366" alt="Recent Recordings: open a meeting's transcript or recap, redo a step, open its folder or delete it">
+</p>
 
 **Recent Recordings** opens a meeting's files or runs a step again. Files land in
 `~/Documents/Debrief/`, one folder per step:
@@ -230,9 +245,26 @@ are found on their own: `claude-cli` (Claude Code) and `codex-cli` (Codex), bill
 your subscription. APIs are added with their key, which goes into the macOS Keychain,
 not the config file (menu: **Model ▸ Manage Models…**).
 
+### With your Claude or ChatGPT subscription
+
+No API key, nothing extra to pay: Debrief uses Claude Code or Codex, signed in to
+your subscription. Sign in once in Terminal:
+
+```bash
+claude auth login   # Claude Code
+codex login         # Codex
+```
+
+Then pick the model in the menu: **Enhance ▸ Model** or **Recap ▸ Model**. If a step
+later fails with an authentication error, sign in again and run `debrief pending`.
+
+### With an API key or a local model
+
 Known APIs: `anthropic`, `openai`, `openrouter`, `deepseek`, `mistral`, `groq`,
 `ollama`, `lmstudio`. Any other API that speaks the OpenAI chat completions protocol
 works with `--base-url`. A local server such as Ollama keeps even the text on your Mac.
+
+### Choosing a model
 
 Which model to use is a trade-off: a stronger model cleans up and summarizes better, at
 a higher cost or a bigger share of your plan's limits. One way to split it: a lighter
