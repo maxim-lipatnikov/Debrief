@@ -292,6 +292,12 @@ final class SettingsMenu: NSObject {
         for dir in job.dirs { onProcess?(dir, job.plan) }
     }
 
+    @objc func deleteRecording(_ sender: NSMenuItem) {
+        guard let dir = sender.representedObject as? URL else { return }
+        DeleteRecordingAlert.run(SessionInfo(id: dir.lastPathComponent, dir: dir, state: SessionStore.readState(dir)))
+        refresh()
+    }
+
     @objc func openFile(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         NSWorkspace.shared.open(url)

@@ -57,4 +57,25 @@ import Testing
         #expect(SettingsMenu.separation("0") == nil)
         #expect(SettingsMenu.separation("high") == nil)
     }
+
+    @MainActor @Test func menuBarIconsLoad() {
+        for icon in [MenuBarIcon.idle, .recording, .processing, .failed] {
+            #expect(icon.image?.isTemplate == true)
+        }
+    }
+}
+
+@Suite struct DeleteRecordingTests {
+    @Test func partsListOnlyWhatExists() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("2026.12.04-1604-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = dir.appendingPathComponent("t.md")
+        try Data("x".utf8).write(to: transcript)
+        var state = ProcessingState(status: .done, updated_at: "", transcript_path: transcript.path)
+        state.recap_path = dir.appendingPathComponent("missing.md").path
+        let parts = DeleteRecordingAlert.parts(SessionInfo(id: "2026.12.04-1604", dir: dir, state: state))
+        #expect(parts.map(\.name) == ["Recording (audio and working files)", "Transcript", "Enhanced transcript", "Recap"])
+        #expect(parts.map { $0.url != nil } == [true, true, false, false])
+    }
 }

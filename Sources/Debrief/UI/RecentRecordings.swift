@@ -120,6 +120,8 @@ enum RecentRecordings {
         }
         menu.addItem(.separator())
         add("Open Recording Folder", #selector(SettingsMenu.openFolder), session.dir)
+        menu.addItem(.separator())
+        add("Delete Recording…", #selector(SettingsMenu.deleteRecording), session.dir, enabled: idle)
         return menu
     }
 }
