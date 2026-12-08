@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="Resources/readme/menu-recap.png" width="480" alt="The Debrief menu with the Recap submenu open: turn recaps off, pick the model, edit the prompt, choose the folder">
+  <img src="Resources/readme/menu-recap.png" width="517" alt="The Debrief menu with the Recap submenu open: turn recaps off, pick the model, edit the prompt, choose the folder">
 </p>
 
 ```
@@ -103,7 +103,8 @@ To stop the checks: `debrief config set updates.check false`.
 ## Using Debrief
 
 Click the menu bar icon → **Start Recording**. When the call is over → **Stop
-Recording**. Debrief then works through three steps, each with its own submenu where
+Recording**. While you only listen, **Mute Microphone** records silence on your own
+track until you unmute; the menu bar icon shows when you are muted. Debrief then works through three steps, each with its own submenu where
 you turn it on or off, pick a model and choose its folder:
 
 | Step | What it does | Done by | Default |
@@ -113,9 +114,9 @@ you turn it on or off, pick a model and choose its folder:
 | **Recap** | Summary, decisions, action items, open questions | the model you choose | off |
 
 <p align="center">
-  <img src="Resources/readme/menu-transcribe.png" width="356" alt="The Transcribe submenu: turn transcribing off, your speaker name, speaker separation, its folder">
+  <img src="Resources/readme/menu-transcribe.png" width="388" alt="The Transcribe submenu: turn transcribing off, your speaker name, speaker separation, its folder">
   &nbsp;
-  <img src="Resources/readme/menu-recent.png" width="366" alt="Recent Recordings: open a meeting's transcript or recap, redo a step, open its folder or delete it">
+  <img src="Resources/readme/menu-recent.png" width="385" alt="Recent Recordings: open a meeting's transcript or recap, redo a step, open its folder or delete it">
 </p>
 
 **Recent Recordings** opens a meeting's files or runs a step again. Files land in
