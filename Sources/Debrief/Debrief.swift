@@ -118,6 +118,7 @@ final class AppController {
     init(root: URL) {
         self.root = root
         menuBar.onToggle = { [weak self] in self?.toggle() }
+        menuBar.onToggleMute = { [weak self] in self?.toggleMute() }
         menuBar.onOpenFolder = { [weak self] in self?.openFolder() }
         menuBar.onToggleLaunchAtLogin = { [weak self] in self?.toggleLaunchAtLogin() }
         menuBar.onQuit = { [weak self] in self?.shutdown() }
@@ -161,6 +162,14 @@ final class AppController {
         } else {
             stopSession()
         }
+    }
+
+    /// Mute or unmute the user's own track for the rest of this recording.
+    /// Each new recording starts unmuted.
+    private func toggleMute() {
+        guard let session else { return }
+        session.setMicMuted(!session.micMuted)
+        refreshMenu()
     }
 
     private func startSession() {
@@ -281,7 +290,7 @@ final class AppController {
         case .degraded(let kind):
             display = .degraded(track: kind.label, elapsed: elapsed)
         }
-        menuBar.update(display, signalWarning: captureStatus.signalWarning)
+        menuBar.update(display, signalWarning: captureStatus.signalWarning, micMuted: session.micMuted)
     }
 
     /// Start a fresh copy of the app once this one has quit.

@@ -11,6 +11,7 @@ final class FakeRecorder: TrackRecorder, @unchecked Sendable {
     var startedFiles: [String] = []
     var startAttempts = 0
     var failStarts = false
+    var muted = false
     private var active = false
 
     init(kind: TrackKind) {
@@ -42,6 +43,10 @@ final class FakeRecorder: TrackRecorder, @unchecked Sendable {
 
     func telemetry() -> TelemetrySnapshot {
         current
+    }
+
+    func setMuted(_ muted: Bool) {
+        self.muted = muted
     }
 
     /// Mark the fake as continuously writing from `first` through `last`.
@@ -105,6 +110,22 @@ final class FakeRecorder: TrackRecorder, @unchecked Sendable {
             SessionMeta.self,
             from: Data(contentsOf: session.dir.appendingPathComponent("meta.json"))
         )
+    }
+
+    @Test func testMuteReachesOnlyTheMicAndUnmutes() throws {
+        let session = try makeSession()
+        try session.start()
+        #expect(!session.micMuted)
+
+        session.setMicMuted(true)
+        #expect(session.micMuted)
+        #expect(mic.muted)
+        #expect(!system.muted)
+
+        session.setMicMuted(false)
+        #expect(!session.micMuted)
+        #expect(!mic.muted)
+        _ = session.stop()
     }
 
     @Test func testUninterruptedSessionWritesCompleteV2Metadata() throws {

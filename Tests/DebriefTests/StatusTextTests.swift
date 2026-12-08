@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -15,28 +16,28 @@ import Testing
         #expect(StatusText.processing(.idle, now: now) == nil)
         #expect(
             StatusText.processing(.processing(session: "2026.12.04-1101", step: .transcribe, since: since, queued: 0), now: now)
-                == "∿ Transcribing 11:01 · 0:42")
+                == StatusLine(symbol: "captions.bubble", text: "Transcribing 11:01 · 0:42"))
         #expect(
             StatusText.processing(.processing(session: "2026.12.04-1101", step: .enhance, since: since, queued: 0), now: now)
-                == "✦ Enhancing 11:01 · 0:42")
+                == StatusLine(symbol: "sparkles", text: "Enhancing 11:01 · 0:42"))
         #expect(
             StatusText.processing(.processing(session: "2026.12.03-0959", step: .recap, since: since, queued: 2), now: now)
-                == "✎ Writing recap · Dec 3, 09:59 · 0:42 · 2 more")
+                == StatusLine(symbol: "square.and.pencil", text: "Writing recap · Dec 3, 09:59 · 0:42 · 2 more"))
     }
 
     @Test func failureLineSaysWhichStepAndWhy() {
         #expect(
             StatusText.processing(.failed(session: "2026.12.04-1101", step: .recap, reason: "timed out"), now: now)
-                == "⚠ Recap failed · 11:01: timed out")
+                == StatusLine(symbol: "exclamationmark.triangle", text: "Recap failed · 11:01: timed out"))
         #expect(
             StatusText.processing(.failed(session: "2026.12.04-1101", step: nil, reason: "x"), now: now)
-                == "⚠ Processing failed · 11:01: x")
+                == StatusLine(symbol: "exclamationmark.triangle", text: "Processing failed · 11:01: x"))
     }
 
     @Test func doneLineShowsTheMeetingAndTotalTime() {
         #expect(
             StatusText.processing(.done(session: "2026.12.04-1301", took: 222), now: now)
-                == "✓ Processed · 13:01 · 3:42")
+                == StatusLine(symbol: "checkmark.circle", text: "Processed · 13:01 · 3:42"))
     }
 
     @Test func durationsAndShortReasons() {
@@ -58,8 +59,20 @@ import Testing
         #expect(SettingsMenu.separation("high") == nil)
     }
 
+    @Test func everyStatusSymbolExists() {
+        let names = [Step.transcribe, .enhance, .recap].map(StatusText.symbol)
+            + [StatusText.failedSymbol, StatusText.doneSymbol, "clock", "tray", "circle.fill",
+               "arrow.triangle.2.circlepath", "speaker.slash", "circle.dashed",
+               // Submenus.
+               "power", "person", "person.2", "cpu", "square.and.pencil", "folder", "folder.badge.gearshape",
+               "doc.text", "doc.text.fill", "list.bullet.clipboard", "forward.end", "arrow.clockwise", "trash"]
+        for name in names {
+            #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name)")
+        }
+    }
+
     @MainActor @Test func menuBarIconsLoad() {
-        for icon in [MenuBarIcon.idle, .recording, .processing, .failed] {
+        for icon in [MenuBarIcon.idle, .recording, .muted, .processing, .failed] {
             #expect(icon.image?.isTemplate == true)
         }
     }

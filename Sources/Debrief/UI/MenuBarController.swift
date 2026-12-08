@@ -22,10 +22,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let processingLabel: NSMenuItem
     private let launchAtLoginItem: NSMenuItem
     private let toggleItem: NSMenuItem
+    private let muteItem: NSMenuItem
     let settings = SettingsMenu()
     let updates = UpdateItem()
 
     var onToggle: (() -> Void)?
+    var onToggleMute: (() -> Void)?
     var onOpenFolder: (() -> Void)?
     var onToggleLaunchAtLogin: (() -> Void)?
     var onQuit: (() -> Void)?
@@ -34,11 +36,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     /// The recording line (nil when not recording) and the processing line.
     /// When only one of them has something to say, it takes the top line.
-    private var recordingLine: String?
-    private var processingLine: String?
+    private var recordingLine: StatusLine?
+    private var processingLine: StatusLine?
     private var processingResult = false
     private var processingIcon = MenuBarIcon.idle
     private var resultSeen = false
+    private var micMuted = false
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -68,6 +71,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             keyEquivalent: "r"
         )
         menu.addItem(toggleItem)
+
+        // Shown only while recording.
+        muteItem = NSMenuItem(
+            title: "Mute Microphone",
+            action: #selector(muteClicked),
+            keyEquivalent: "m"
+        )
+        muteItem.isHidden = true
+        menu.addItem(muteItem)
         menu.addItem(settings.recent)
 
         let openFolder = NSMenuItem(
@@ -103,9 +115,30 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(quit)
 
         super.init()
-        for item in [toggleItem, openFolder, launchAtLoginItem, about, quit] {
+        for item in [toggleItem, muteItem, openFolder, launchAtLoginItem, about, quit] {
             item.target = self
         }
+
+        // Every top-level item gets an SF Symbol: macOS adds an image column
+        // to any block where one item has an image, so icons must be on all
+        // items or none for the text to line up. Toggle and mute set theirs
+        // in `update`, since they change with state; Transcribe, Enhance and
+        // Recap get theirs from `SettingsMenu`.
+        let symbols: [(NSMenuItem, String)] =
+            [
+                (settings.recent, "clock"), (openFolder, "folder"),
+                (settings.changeRecordings, "folder.badge.gearshape"),
+                (settings.echo, "waveform.badge.minus"),
+            ]
+            + Array(zip(settings.generalItems, ["pencil", "doc.text"]))
+            + [
+                (launchAtLoginItem, "power"), (updates.item, "arrow.down.circle"),
+                (about, "info.circle"), (quit, "xmark.circle"),
+            ]
+        for (item, name) in symbols {
+            item.setSymbol(name)
+        }
+        warningLabel.setSymbol("speaker.slash")
 
         menu.delegate = self
         statusItem.menu = menu
@@ -122,23 +155,31 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// `signalWarning` is a secondary diagnostic (exact digital silence on a
     /// track that is still delivering callbacks) — its own line, never the
     /// same visual state as stopped callbacks.
-    func update(_ display: Display, signalWarning: Bool = false) {
+    func update(_ display: Display, signalWarning: Bool = false, micMuted: Bool = false) {
+        self.micMuted = micMuted && display != .idle
+        muteItem.isHidden = display == .idle
+        muteItem.title = self.micMuted ? "Unmute Microphone" : "Mute Microphone"
+        // Toggle and mute symbols show what the click does, like the title.
+        muteItem.setSymbol(self.micMuted ? "mic" : "mic.slash")
+        toggleItem.setSymbol(display == .idle ? "record.circle" : "stop.circle")
         switch display {
         case .idle:
             recordingLine = nil
             toggleItem.title = "Start Recording"
         case .recording(let elapsed):
-            recordingLine = "● Recording · \(elapsed)"
+            recordingLine = StatusLine(symbol: "circle.fill", text: "Recording · \(elapsed)")
             toggleItem.title = "Stop Recording"
         case .recovering(let track, let elapsed):
-            recordingLine = "↻ Reconnecting \(track) · \(elapsed)"
+            recordingLine = StatusLine(
+                symbol: "arrow.triangle.2.circlepath", text: "Reconnecting \(track) · \(elapsed)")
             toggleItem.title = "Stop Recording"
         case .degraded(let track, let elapsed):
-            recordingLine = "⚠ \(track.capitalized) capture lost · \(elapsed)"
+            recordingLine = StatusLine(
+                symbol: StatusText.failedSymbol, text: "\(track.capitalized) capture lost · \(elapsed)")
             toggleItem.title = "Stop Recording"
         }
         let warn = signalWarning && display != .idle
-        warningLabel.title = warn ? "△ System audio silent" : ""
+        warningLabel.title = warn ? "System audio silent" : ""
         warningLabel.isHidden = !warn
         layoutStatus()
     }
@@ -146,24 +187,31 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Show transcription progress or its result as a second status line; nil
     /// hides it. Independent of recording: a new recording can run while the
     /// previous one is transcribed.
-    func updateProcessing(_ text: String?, result: Bool = false, icon: MenuBarIcon = .idle) {
-        processingLine = text
-        processingResult = result && text != nil
+    func updateProcessing(_ line: StatusLine?, result: Bool = false, icon: MenuBarIcon = .idle) {
+        processingLine = line
+        processingResult = result && line != nil
         processingIcon = icon
         layoutStatus()
     }
 
     private func layoutStatus() {
-        // Recording outranks processing, which outranks a failure.
-        statusItem.button?.image = (recordingLine != nil ? MenuBarIcon.recording : processingIcon).image
+        // Recording outranks processing, which outranks a failure. A muted
+        // recording gets its own icon so a glance says "unmute me".
+        let recordingIcon: MenuBarIcon = micMuted ? .muted : .recording
+        statusItem.button?.image = (recordingLine != nil ? recordingIcon : processingIcon).image
         if let recordingLine {
-            stateLabel.title = recordingLine
-            processingLabel.title = processingLine ?? ""
+            show(recordingLine, in: stateLabel)
+            if let processingLine { show(processingLine, in: processingLabel) }
             processingLabel.isHidden = processingLine == nil
         } else {
-            stateLabel.title = processingLine ?? "Idle"
+            show(processingLine ?? StatusLine(symbol: "circle.dashed", text: "Idle"), in: stateLabel)
             processingLabel.isHidden = true
         }
+    }
+
+    private func show(_ line: StatusLine, in item: NSMenuItem) {
+        item.title = line.text
+        item.setSymbol(line.symbol)
     }
 
     /// Show the launch-at-login state as a checkmark; hidden when not
@@ -192,7 +240,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func aboutClicked() { About.show() }
 
     @objc private func toggleClicked() { onToggle?() }
+    @objc private func muteClicked() { onToggleMute?() }
     @objc private func openFolderClicked() { onOpenFolder?() }
     @objc private func launchAtLoginClicked() { onToggleLaunchAtLogin?() }
     @objc private func quitClicked() { onQuit?() }
+}
+
+extension NSMenuItem {
+    /// Show a system SF Symbol, drawn by macOS at menu-text size and tinted
+    /// with the theme (used through the API only, never exported as artwork).
+    /// nil leaves a blank of the same size, so the text still lines up with
+    /// items that have a symbol.
+    func setSymbol(_ name: String?) {
+        image = name.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) } ?? Self.blank
+    }
+
+    private static let blank = NSImage(size: NSSize(width: 16, height: 16))
 }

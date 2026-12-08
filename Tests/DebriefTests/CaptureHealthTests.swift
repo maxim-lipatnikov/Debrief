@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 
@@ -256,5 +257,39 @@ import Testing
         #expect(m.tick(nowMs: 17000, telemetry: t) == nil)
         #expect(!(m.signalWarningActive))
         #expect(m.warnings.count == 1)
+    }
+}
+
+/// Muted mic buffers are deliberate silence: written to disk, but never
+/// counted toward the exact-silence diagnostic.
+@Suite struct MutedSegmentTests {
+    private func makeSegment() throws -> (SegmentFile, AVAudioFormat, URL) {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("debrief-muted-\(UUID().uuidString).caf")
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        let segment = SegmentFile(
+            file: file, fileName: url.lastPathComponent, sampleRateHz: 48000, channels: 1,
+            clock: .started())
+        return (segment, format, url)
+    }
+
+    private func silentBuffer(_ format: AVAudioFormat) -> AVAudioPCMBuffer {
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
+        buffer.frameLength = 4800
+        buffer.floatChannelData![0].update(repeating: 0, count: 4800)
+        return buffer
+    }
+
+    @Test func testMutedSilenceDoesNotCountAsDigitalSilence() throws {
+        let (segment, format, url) = try makeSegment()
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(segment.write(silentBuffer(format), hostTime: nil, muted: true) == nil)
+        #expect(segment.telemetry.snapshot().zeroRunMs == 0)
+        #expect(segment.telemetry.snapshot().framesWritten == 4800)
+
+        #expect(segment.write(silentBuffer(format), hostTime: nil) == nil)
+        #expect(segment.telemetry.snapshot().zeroRunMs == 100)
+        _ = segment.finish()
     }
 }

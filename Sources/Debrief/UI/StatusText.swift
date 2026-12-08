@@ -1,9 +1,19 @@
 import Foundation
 
-/// The status lines at the top of the menu, e.g. "∿ Transcribing 11:01 · 0:42".
+/// One status line in the menu: an SF Symbol name for the item's image and
+/// the text after it, e.g. `captions.bubble` + "Transcribing 11:01 · 0:42".
+struct StatusLine: Equatable {
+    var symbol: String
+    var text: String
+}
+
+/// The status lines at the top of the menu.
 enum StatusText {
+    static let failedSymbol = "exclamationmark.triangle"
+    static let doneSymbol = "checkmark.circle"
+
     /// The processing line; nil when there is nothing to report.
-    static func processing(_ status: ProcessingQueue.Status, now: Date = Date()) -> String? {
+    static func processing(_ status: ProcessingQueue.Status, now: Date = Date()) -> StatusLine? {
         switch status {
         case .idle:
             return nil
@@ -13,20 +23,29 @@ enum StatusText {
             // "Writing recap" is two words, so the meeting gets its own dot.
             var line = "\(doing(step))\(step == .recap ? " ·" : "") \(meeting) · \(elapsed)"
             if queued > 0 { line += " · \(queued) more" }
-            return line
+            return StatusLine(symbol: symbol(step), text: line)
         case .failed(let id, let step, let reason):
-            return "⚠ \(failed(step)) · \(meeting(id, now: now)): \(reason)"
+            return StatusLine(symbol: failedSymbol, text: "\(failed(step)) · \(meeting(id, now: now)): \(reason)")
         case .done(let id, let took):
-            return "✓ Processed · \(meeting(id, now: now)) · \(duration(took))"
+            return StatusLine(symbol: doneSymbol, text: "Processed · \(meeting(id, now: now)) · \(duration(took))")
         }
     }
 
-    /// The symbol and verb of a running step: "∿ Transcribing".
+    /// The verb of a running step: "Transcribing".
     static func doing(_ step: Step) -> String {
         switch step {
-        case .transcribe: return "∿ Transcribing"
-        case .enhance: return "✦ Enhancing"
-        case .recap: return "✎ Writing recap"
+        case .transcribe: return "Transcribing"
+        case .enhance: return "Enhancing"
+        case .recap: return "Writing recap"
+        }
+    }
+
+    /// The SF Symbol of a running step.
+    static func symbol(_ step: Step) -> String {
+        switch step {
+        case .transcribe: return "captions.bubble"
+        case .enhance: return "sparkles"
+        case .recap: return "square.and.pencil"
         }
     }
 

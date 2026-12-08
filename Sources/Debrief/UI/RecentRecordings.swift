@@ -30,7 +30,9 @@ enum RecentRecordings {
         let enhance = file.bool("enhance.enabled") ?? false
         let recap = file.bool("recap.enabled") ?? false
         for session in sessions.prefix(limit) {
-            let item = NSMenuItem(title: title(session), action: nil, keyEquivalent: "")
+            let line = title(session)
+            let item = NSMenuItem(title: line.text, action: nil, keyEquivalent: "")
+            item.setSymbol(line.symbol)
             item.submenu = actions(session, enhance: enhance, recap: recap, target: target)
             menu.addItem(item)
         }
@@ -42,30 +44,30 @@ enum RecentRecordings {
                 keyEquivalent: "")
             all.target = target
             all.representedObject = Job(pending.reversed().map(\.dir), .auto)
+            all.setSymbol("forward.end")
             menu.addItem(all)
         }
         return menu
     }
 
-    /// "✓ Dec 3, 09:59 · Weekly Sync", "⚠ Dec 2, 16:00 · Recap failed: Timed out":
-    /// the same symbols and words as the status line at the top of the menu.
-    static func title(_ session: SessionInfo) -> String {
+    /// `checkmark.circle` + "Dec 3, 09:59 · Weekly Sync",
+    /// `exclamationmark.triangle` + "Dec 2, 16:00 · Recap failed: Timed out":
+    /// the same words as the status line at the top of the menu.
+    static func title(_ session: SessionInfo) -> StatusLine {
         let state = session.state
         let when = date(session.id)
         let step = state?.step.flatMap(Step.init(rawValue:))
         switch session.status {
         case .done:
             let name = state?.fields?["title"] ?? state?.fields?.values.filter { !$0.isEmpty }.sorted().first
-            return "✓ \(when) · \(name ?? "Processed")"
+            return StatusLine(symbol: StatusText.doneSymbol, text: "\(when) · \(name ?? "Processed")")
         case .processing:
-            let doing = step.map(StatusText.doing) ?? "∿ Processing"
-            let symbol = doing.prefix(1), verb = doing.dropFirst(2)
-            return "\(symbol) \(when) · \(verb)"
+            return StatusLine(symbol: "clock", text: "\(when) · \(step.map(StatusText.doing) ?? "Processing")")
         case .failed:
             let reason = state?.error.map { ": " + ProcessingQueue.reason($0) } ?? ""
-            return "⚠ \(when) · \(StatusText.failed(step))\(reason)"
+            return StatusLine(symbol: StatusText.failedSymbol, text: "\(when) · \(StatusText.failed(step))\(reason)")
         case .new:
-            return "○ \(when) · Not processed"
+            return StatusLine(symbol: "tray", text: "\(when) · Not processed")
         }
     }
 
@@ -85,8 +87,9 @@ enum RecentRecordings {
     private static func actions(_ session: SessionInfo, enhance: Bool, recap: Bool, target: SettingsMenu) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        func add(_ title: String, _ action: Selector, _ value: Any, enabled: Bool = true) {
+        func add(_ title: String, _ symbol: String, _ action: Selector, _ value: Any, enabled: Bool = true) {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.setSymbol(symbol)
             item.target = target
             item.representedObject = value
             item.isEnabled = enabled
@@ -96,12 +99,13 @@ enum RecentRecordings {
         // Always listed, greyed out when the file is not there, so every
         // recording's menu looks the same.
         let files = [
-            ("Open Transcript", state?.transcript_path), ("Open Enhanced Transcript", state?.enhanced_path),
-            ("Open Recap", state?.recap_path),
+            ("Open Transcript", "doc.text", state?.transcript_path),
+            ("Open Enhanced Transcript", "doc.text.fill", state?.enhanced_path),
+            ("Open Recap", "list.bullet.clipboard", state?.recap_path),
         ]
-        for (title, path) in files {
+        for (title, symbol, path) in files {
             let exists = path.map { FileManager.default.fileExists(atPath: $0) } ?? false
-            add(title, #selector(SettingsMenu.openFile), URL(fileURLWithPath: path ?? "/"), enabled: exists)
+            add(title, symbol, #selector(SettingsMenu.openFile), URL(fileURLWithPath: path ?? "/"), enabled: exists)
         }
         menu.addItem(.separator())
 
@@ -110,18 +114,18 @@ enum RecentRecordings {
         let transcribed = FileManager.default.fileExists(atPath: Processor.transcriptJSON(session.dir).path)
         let one = [session.dir]
         if session.status == .failed || session.status == .new {
-            add("Finish Processing", #selector(SettingsMenu.processRecording), Job(one, .auto), enabled: idle)
+            add("Finish Processing", "forward.end", #selector(SettingsMenu.processRecording), Job(one, .auto), enabled: idle)
         }
         // One item per enabled step: redo from that step on.
         for (step, title) in redoItems(enhance: enhance, recap: recap) {
-            add(title, #selector(SettingsMenu.processRecording),
+            add(title, "arrow.clockwise", #selector(SettingsMenu.processRecording),
                 Job(one, step == .transcribe ? .force : .from(step)),
                 enabled: idle && (step == .transcribe || transcribed))
         }
         menu.addItem(.separator())
-        add("Open Recording Folder", #selector(SettingsMenu.openFolder), session.dir)
+        add("Open Recording Folder", "folder", #selector(SettingsMenu.openFolder), session.dir)
         menu.addItem(.separator())
-        add("Delete…", #selector(SettingsMenu.deleteRecording), session.dir, enabled: idle)
+        add("Delete…", "trash", #selector(SettingsMenu.deleteRecording), session.dir, enabled: idle)
         return menu
     }
 }

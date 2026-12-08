@@ -49,6 +49,16 @@ protocol TrackRecorder: AnyObject {
 
     /// Current segment's callback telemetry, for the watchdog.
     func telemetry() -> TelemetrySnapshot
+
+    /// Write silence instead of the captured signal until unmuted. The
+    /// segment keeps running, so the track stays continuous and aligned with
+    /// the others, and the setting survives segment rotation.
+    func setMuted(_ muted: Bool)
+}
+
+extension TrackRecorder {
+    /// Only the mic can be muted; other tracks ignore it.
+    func setMuted(_ muted: Bool) {}
 }
 
 /// A boolean shared between an audio callback and a control queue.
@@ -62,10 +72,10 @@ final class AtomicFlag: @unchecked Sendable {
         return flag
     }
 
-    func set() {
+    func set(_ newValue: Bool = true) {
         lock.lock()
         defer { lock.unlock() }
-        flag = true
+        flag = newValue
     }
 }
 
@@ -94,8 +104,9 @@ final class SegmentFile: @unchecked Sendable {
     /// Write one buffer and update telemetry on success. `hostTime` is the
     /// buffer's capture timestamp when the driver provided a valid one.
     /// Returns the error message on failure, nil on success or after
-    /// invalidation (a stale callback is not an error).
-    func write(_ buffer: AVAudioPCMBuffer, hostTime: UInt64?) -> String? {
+    /// invalidation (a stale callback is not an error). A `muted` buffer is
+    /// deliberate silence and never feeds the silence diagnostic.
+    func write(_ buffer: AVAudioPCMBuffer, hostTime: UInt64?, muted: Bool = false) -> String? {
         lock.lock()
         defer { lock.unlock() }
         guard let file else { return nil }
@@ -115,7 +126,7 @@ final class SegmentFile: @unchecked Sendable {
             bufferEndMs: startMs + durationMs,
             frames: frames,
             durationMs: durationMs,
-            allZero: Self.isAllZero(buffer)
+            allZero: !muted && Self.isAllZero(buffer)
         )
         return nil
     }

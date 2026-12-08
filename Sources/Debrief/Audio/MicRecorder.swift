@@ -46,7 +46,15 @@ final class MicRecorder: TrackRecorder, @unchecked Sendable {
     /// Set once voice processing has proven silent on this session's route;
     /// every later segment captures raw.
     private let preferRaw = AtomicFlag()
+    /// The user muted themself: taps write silence. Lives on the recorder,
+    /// not the segment, so it survives recovery and raw-fallback rotation.
+    private let muted = AtomicFlag()
     private var lastStats: SegmentStats?
+
+    func setMuted(_ on: Bool) {
+        muted.set(on)
+        Log.info("mic: \(on ? "muted" : "unmuted")")
+    }
 
     /// Start a new segment. Throws if one is already active.
     func start(url: URL, clock: SessionClock, onEvent: @escaping @Sendable (RecorderEvent) -> Void) throws {
@@ -262,6 +270,7 @@ final class MicRecorder: TrackRecorder, @unchecked Sendable {
     ) {
         let checkFrames = Int(format.sampleRate)
         let preferRaw = preferRaw
+        let muted = muted
         // Liveness state is only touched from the serially invoked tap.
         final class Liveness: @unchecked Sendable {
             var frames = 0
@@ -287,10 +296,24 @@ final class MicRecorder: TrackRecorder, @unchecked Sendable {
                     }
                 }
             }
+            // Silence only after the liveness check, which must see the real
+            // signal or a muted start would look like a dead graph.
+            let silent = muted.value
+            if silent { Self.silence(buffer) }
             let hostTime = when.isHostTimeValid ? when.hostTime : nil
-            if let error = segment.write(buffer, hostTime: hostTime) {
+            if let error = segment.write(buffer, hostTime: hostTime, muted: silent) {
                 onEvent(.writeFailed(error))
             }
+        }
+    }
+
+    /// Zero every sample in place.
+    private static func silence(_ buffer: AVAudioPCMBuffer) {
+        guard let channels = buffer.floatChannelData else { return }
+        let planes = buffer.format.isInterleaved ? 1 : Int(buffer.format.channelCount)
+        let samples = Int(buffer.frameLength) * (buffer.format.isInterleaved ? Int(buffer.format.channelCount) : 1)
+        for plane in 0..<planes {
+            channels[plane].update(repeating: 0, count: samples)
         }
     }
 
@@ -306,6 +329,7 @@ final class MicRecorder: TrackRecorder, @unchecked Sendable {
         guard let converter = AVAudioConverter(from: inputFormat, to: monoFormat) else {
             throw RecorderError.formatUnsupported(inputFormat)
         }
+        let muted = muted
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, when in
             guard
                 let mono = AVAudioPCMBuffer(
@@ -319,8 +343,10 @@ final class MicRecorder: TrackRecorder, @unchecked Sendable {
                 onEvent(.writeFailed("mic downmix failed: \(error)"))
                 return
             }
+            let silent = muted.value
+            if silent { Self.silence(mono) }
             let hostTime = when.isHostTimeValid ? when.hostTime : nil
-            if let error = segment.write(mono, hostTime: hostTime) {
+            if let error = segment.write(mono, hostTime: hostTime, muted: silent) {
                 onEvent(.writeFailed(error))
             }
         }

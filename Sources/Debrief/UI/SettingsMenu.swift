@@ -50,18 +50,33 @@ final class SettingsMenu: NSObject {
         }
         speakerName = item("Your Speaker Name", "transcript")
         separation = item("Speaker Separation…", "transcript")
-        let steps: [(key: String, title: String, about: String, noun: String, settings: [NSMenuItem])] = [
-            ("transcript", "Transcribe", "Turns each recording into text", "Transcribing", [speakerName, separation]),
-            ("enhance", "Enhance", "Cleans up transcripts with AI", "Enhancing", [item("Model", "enhance"), item("Edit Prompt…", "enhance")]),
-            ("recap", "Recap", "Summary, decisions, action items", "Recaps", [item("Model", "recap"), item("Edit Prompt…", "recap")]),
+        speakerName.setSymbol("person")
+        separation.setSymbol("person.2")
+        func model(_ key: String) -> [NSMenuItem] {
+            let model = item("Model", key), prompt = item("Edit Prompt…", key)
+            model.setSymbol("cpu")
+            prompt.setSymbol("square.and.pencil")
+            return [model, prompt]
+        }
+        let steps: [(key: String, title: String, symbol: String, about: String, noun: String, settings: [NSMenuItem])] = [
+            ("transcript", "Transcribe", "text.quote", "Turns each recording into text", "Transcribing", [speakerName, separation]),
+            ("enhance", "Enhance", "wand.and.stars", "Cleans up transcripts with AI", "Enhancing", model("enhance")),
+            ("recap", "Recap", "list.bullet.rectangle", "Summary, decisions, action items", "Recaps", model("recap")),
         ]
         sections = steps.map { step in
             let section = Section(
                 key: step.key, noun: step.noun, parent: item(step.title, step.key), toggle: item("", step.key),
                 settings: step.settings, model: step.key == "transcript" ? nil : step.settings[0],
                 changeFolder: item("Change Folder…", step.key), openFolder: item("Open Folder", step.key))
+            // The step's own symbol on its parent and on the description
+            // line, so the submenu reads as a continuation of the item.
+            section.parent.setSymbol(step.symbol)
+            section.toggle.setSymbol("power")
+            section.openFolder.setSymbol("folder")
+            section.changeFolder.setSymbol("folder.badge.gearshape")
             let about = NSMenuItem(title: step.about, action: nil, keyEquivalent: "")
             about.isEnabled = false
+            about.setSymbol(step.symbol)
             let menu = NSMenu()
             menu.autoenablesItems = false
             for entry in [[about], [section.toggle], section.settings, [section.openFolder, section.changeFolder]] {

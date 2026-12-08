@@ -130,6 +130,18 @@ final class RecordingSession {
         startWatchdog()
     }
 
+    /// True while the user has muted themself; the mic track records silence.
+    private(set) var micMuted = false
+
+    /// Mute or unmute the mic track. Capture keeps running, so the timeline
+    /// stays aligned and only the user's own audio is replaced by silence.
+    func setMicMuted(_ on: Bool) {
+        micMuted = on
+        for track in tracks where track.recorder.kind == .mic {
+            track.recorder.setMuted(on)
+        }
+    }
+
     /// Stop every track, derive final statuses, and atomically write typed v2
     /// metadata. Watchdog and pending retries are invalidated first so a
     /// delayed retry can never start a recorder after the session ends.

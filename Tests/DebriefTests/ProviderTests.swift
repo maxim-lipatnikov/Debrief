@@ -90,21 +90,21 @@ import Testing
         var state = ProcessingState(status: .done, updated_at: "", transcript_path: nil)
         state.fields = ["title": "Weekly Sync"]
         let dir = URL(fileURLWithPath: "/tmp/2026.12.03-0959")
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "✓ Dec 3, 09:59 · Weekly Sync")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == StatusLine(symbol: "checkmark.circle", text: "Dec 3, 09:59 · Weekly Sync"))
         state.status = .failed
         state.step = "recap"
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "⚠ Dec 3, 09:59 · Recap failed")
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: nil)) == "○ Dec 3, 09:59 · Not processed")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == StatusLine(symbol: "exclamationmark.triangle", text: "Dec 3, 09:59 · Recap failed"))
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: nil)) == StatusLine(symbol: "tray", text: "Dec 3, 09:59 · Not processed"))
         state.error = "timed out after 600 s\nmore"
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "⚠ Dec 3, 09:59 · Recap failed: Timed out after 600 s")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == StatusLine(symbol: "exclamationmark.triangle", text: "Dec 3, 09:59 · Recap failed: Timed out after 600 s"))
         state.status = .processing
         state.step = "transcribe"
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "∿ Dec 3, 09:59 · Transcribing")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == StatusLine(symbol: "clock", text: "Dec 3, 09:59 · Transcribing"))
         state.step = "recap"
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "✎ Dec 3, 09:59 · Writing recap")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == StatusLine(symbol: "clock", text: "Dec 3, 09:59 · Writing recap"))
         state.status = .done
         state.fields = nil
-        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == "✓ Dec 3, 09:59 · Processed")
+        #expect(RecentRecordings.title(SessionInfo(id: "2026.12.03-0959", dir: dir, state: state)) == StatusLine(symbol: "checkmark.circle", text: "Dec 3, 09:59 · Processed"))
     }
 
     @MainActor @Test func redoItemsFollowEnabledSteps() {
